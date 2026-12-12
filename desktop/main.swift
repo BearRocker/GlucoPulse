@@ -33,6 +33,51 @@ func decode(_ data: Data, low: Double, high: Double, now: Date = Date()) throws 
 let mint = Color(red:0.34,green:0.89,blue:0.74)
 let bg = Color(red:0.082,green:0.118,blue:0.18)
 final class Model: ObservableObject {
+    static let intervals=[30,60,180,300]
+    static let intervalNames=["30 seconds","1 minute","3 minutes","5 minutes"]
+    static let russian:[String:String] = {
+        #if TEST || UITEST
+        let file=URL(fileURLWithPath:"ru.json")
+        #else
+        guard let file=Bundle.main.url(forResource:"ru",withExtension:"json") else{return [:]}
+        #endif
+        guard let data=try? Data(contentsOf:file) else{return [:]}
+        return (try? JSONDecoder().decode([String:String].self,from:data)) ?? [:]
+    }()
+    @Published var language=UserDefaults.standard.string(forKey:"language") ??
+        (Locale.preferredLanguages.first?.hasPrefix("ru") == true ? "ru":"en") {
+        didSet {
+            UserDefaults.standard.set(language,forKey:"language")
+            updateMenus?()
+            if popup != nil {alert(alertTitle,alertBody,test:testVisible,sound:false)}
+        }
+    }
+    var updateMenus:(()->Void)?
+    var alertTitle="",alertBody=""
+    @Published var seconds:Int = {
+        let n=UserDefaults.standard.integer(forKey:"pollSeconds")
+        return Model.intervals.contains(n) ? n : 30
+    }() {
+        didSet {
+            UserDefaults.standard.set(seconds,forKey:"pollSeconds")
+            if target != nil {schedule();poll()}
+        }
+    }
+    func tr(_ key:String)->String{
+        guard language=="ru" else{return key}
+        if let translated=Self.russian[key]{return translated}
+        var text=key
+        for part in ["This Mac  ","Thresholds","mmol/L","Last reading ","Measured at  "," min ago"] {
+            if let t=Self.russian[part]{text=text.replacingOccurrences(of:part,with:t)}
+        }
+        return text
+    }
+    func schedule(){
+        timer?.invalidate()
+        let periodic=Timer(timeInterval:Double(seconds),repeats:true){[weak self] _ in self?.poll()}
+        timer=periodic
+        RunLoop.main.add(periodic,forMode:.common)
+    }
     @Published var result = ResultView(name:"Connect your phone",detail:"")
     @Published var editing = true
     @Published var ip = UserDefaults.standard.string(forKey:"ip") ?? ""
@@ -52,6 +97,7 @@ final class Model: ObservableObject {
     var input:FileHandle?
     var pending=false
     var timer: Timer?
+    var ageTimer:Timer?
     var serial = 0
     var last = ""
     var notified = Date.distantPast
@@ -82,6 +128,7 @@ final class Model: ObservableObject {
         if sound { NSSound.beep() }
         #endif
         if test && popup != nil && !testVisible {popup?.orderFrontRegardless();return}
+        alertTitle=name;alertBody=info
         testVisible=test
         let panel = popup ?? NSPanel(contentRect:NSRect(x:0,y:0,width:375,height:126),
             styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
@@ -94,10 +141,10 @@ final class Model: ObservableObject {
             HStack{
                 Text("GlucoPulse   /   xDrip+").foregroundColor(mint)
                 Spacer()
-                Button("Dismiss"){[weak self] in self?.dismiss()}.buttonStyle(.bordered)
+                Button(tr("Dismiss")){[weak self] in self?.dismiss()}.buttonStyle(.bordered)
             }
-            Text(name).font(.title2.bold()).frame(maxWidth:.infinity,alignment:.leading).overlay(DragArea())
-            Text(info).lineLimit(2)
+            Text(tr(name)).font(.title2.bold()).frame(maxWidth:.infinity,alignment:.leading).overlay(DragArea())
+            Text(tr(info)).lineLimit(2)
         }.foregroundColor(.white).padding().frame(width:375,height:126,alignment:.leading).background(bg).preferredColorScheme(.dark))
         content.sizingOptions=[]
         panel.contentView=content
@@ -117,13 +164,10 @@ final class Model: ObservableObject {
         }
         a=l;b=h
         for (k,v) in ["ip":ip,"low":low,"high":high]{UserDefaults.standard.set(v,forKey:k)}
-        target=ip; pending=false;dismiss()
+        ageTimer?.invalidate();target=ip; pending=false;dismiss()
         limits=String(format:"Thresholds   %.1f  –  %.1f   mmol/L",l,h)
         last="";error="";editing=false
-        timer?.invalidate()
-        let periodic=Timer(timeInterval:30,repeats:true){[weak self] _ in self?.poll()}
-        timer=periodic
-        RunLoop.main.add(periodic,forMode:.common)
+        schedule()
         poll()
     }
     func start(){
@@ -147,7 +191,7 @@ final class Model: ObservableObject {
             }
             DispatchQueue.main.async{
                 guard self.process===p else{return}
-                self.process=nil;self.input=nil;self.pending=false;self.localIP="";self.login=nil
+                self.ageTimer?.invalidate();self.process=nil;self.input=nil;self.pending=false;self.localIP="";self.login=nil
                 self.network="Tailscale offline. Retrying in 15 seconds"
                 if self.target != nil{self.show(ResultView(name:"Disconnected",detail:self.network))}
                 DispatchQueue.main.asyncAfter(deadline:.now()+15){self.start()}
@@ -167,7 +211,18 @@ final class Model: ObservableObject {
         pending=false
         let body=String(line.dropFirst(String(serial).count+1))
         if body.hasPrefix("DATA "){
-            show((try? decode(Data(body.dropFirst(5).utf8),low:a,high:b)) ?? ResultView(name:"Invalid data",detail:"Check xDrip+"))
+            let data=Data(body.dropFirst(5).utf8)
+            show((try? decode(data,low:a,high:b)) ?? ResultView(name:"Invalid data",detail:"Check xDrip+"))
+            if result.value != "—" {
+                // Keep the age accurate without making extra requests to the phone.
+                let clock=Timer(timeInterval:15,repeats:true){[weak self] t in
+                    guard let self,let current=try? decode(data,low:self.a,high:self.b) else{t.invalidate();return}
+                    if current.value=="—"{t.invalidate();self.show(current)}
+                    else if current.detail != self.result.detail {self.show(current)}
+                }
+                ageTimer=clock
+                RunLoop.main.add(clock,forMode:.common)
+            }
         }else{
             let hints=["ERR DENIED":"Check desktop pairing","ERR PEER":"Check the IP and Tailscale account","ERR SENSOR":"Check xDrip Web Service"]
             show(ResultView(name:"No reading",detail:hints[body] ?? "Check your network and the Android app"))
@@ -181,6 +236,7 @@ final class Model: ObservableObject {
             if login != nil {editing=true}
             return
         }
+        ageTimer?.invalidate()
         serial+=1;let id=serial;pending=true
         result=ResultView(name:"Refreshing…",detail:"Tailscale")
         do{try input.write(contentsOf:Data("\(id) \(ip)\n".utf8))}
@@ -220,48 +276,56 @@ struct Widget:View {
     var body:some View {
         let r=m.result
         let tint=r.normal ? mint : Color.orange
-        VStack(alignment:.leading,spacing:12){
+        VStack(alignment:.leading,spacing:m.editing ? 8 : 12){
             HStack{
                 Text("xDrip+  ·  Tailscale").bold().foregroundColor(mint).overlay(DragArea())
                 Spacer()
-                Toggle("Always on top",isOn:$m.pin)
+                Toggle(m.tr("Always on top"),isOn:$m.pin)
             }
             if !m.editing {
                 VStack(alignment:.leading,spacing:12){
                 HStack(alignment:.lastTextBaseline){
                     Text(r.value).font(.system(size:56,weight:.semibold,design:.rounded)).foregroundColor(tint)
                     Spacer()
-                    Text("mmol/L")
+                    Text(m.tr("mmol/L"))
                 }
-                Text(r.name).font(.title2.bold()).foregroundColor(tint)
-                Text(r.detail).foregroundColor(.secondary)
-                Text(m.limits).foregroundColor(.secondary)
+                Text(m.tr(r.name)).font(.title2.bold()).foregroundColor(tint)
+                Text(m.tr(r.detail)).foregroundColor(.secondary)
+                Text(m.tr(m.limits)).foregroundColor(.secondary)
                 }.overlay(DragArea())
                 HStack{
-                    Button("Refresh"){m.poll()}
-                    Button("Test"){m.alert("Test alert","Checking sound and notifications",test:true)}
+                    Button(m.tr("Refresh")){m.poll()}
+                    Button(m.tr("Test")){m.alert("Test alert","Checking sound and notifications",test:true)}
                     Spacer()
-                    Button("Settings"){m.editing=true}
+                    Button(m.tr("Settings")){m.editing=true}
                 }
             } else {
                 HStack {
-                    Text("Settings").font(.headline)
+                    Picker(m.tr("Language"),selection:$m.language){
+                        Text("Русский").tag("ru")
+                        Text("English").tag("en")
+                    }.frame(width:185)
                     Spacer()
-                    Button("Back"){m.editing=false}
+                    Button(m.tr("Back")){m.editing=false}
                 }
                 HStack{
-                    Text(m.network).textSelection(.enabled).font(.callout)
+                    Text(m.tr(m.network)).textSelection(.enabled).font(.callout)
                     Spacer()
-                    if let url=m.login{ Button("Sign in"){NSWorkspace.shared.open(url)} }
+                    if let url=m.login{ Button(m.tr("Sign in")){NSWorkspace.shared.open(url)} }
                 }
-                HStack{Text("Phone IP");TextField("100.x.x.x",text:$m.ip)}
+                Picker(m.tr("Refresh interval"),selection:$m.seconds){
+                    ForEach(Model.intervals.indices,id: \.self){i in
+                        Text(m.tr(Model.intervalNames[i])).tag(Model.intervals[i])
+                    }
+                }
+                HStack{Text(m.tr("Phone IP"));TextField("100.x.x.x",text:$m.ip)}
                 HStack{
-                    VStack(alignment:.leading){Text("Low • mmol/L");TextField("Threshold",text:$m.low)}
-                    VStack(alignment:.leading){Text("High • mmol/L");TextField("Threshold",text:$m.high)}
+                    VStack(alignment:.leading){Text(m.tr("Low • mmol/L"));TextField(m.tr("Threshold"),text:$m.low)}
+                    VStack(alignment:.leading){Text(m.tr("High • mmol/L"));TextField(m.tr("Threshold"),text:$m.high)}
                 }
-                Text(m.error.isEmpty ? "Use the phone IP shown in the Android app. INCY can stay connected." : m.error).font(.callout).foregroundColor(m.error.isEmpty ? .secondary : .orange).fixedSize(horizontal:false,vertical:true)
-                Button(action:m.apply){Text("Save and connect").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent).tint(.teal)
-                Text("Keep xDrip+ alerts enabled on your phone").font(.caption)
+                Text(m.tr(m.error.isEmpty ? "Use the phone IP shown in the Android app. INCY can stay connected." : m.error)).font(.callout).foregroundColor(m.error.isEmpty ? .secondary : .orange).fixedSize(horizontal:false,vertical:true)
+                Button(action:m.apply){Text(m.tr("Save and connect")).frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent).tint(.teal)
+                Text(m.tr("Keep xDrip+ alerts enabled on your phone")).font(.caption)
             }
         }.textFieldStyle(.roundedBorder).padding(16).frame(width:390,height:350).background(bg).preferredColorScheme(.dark)
     }
@@ -270,16 +334,23 @@ final class Delegate:NSObject,NSApplicationDelegate {
     let model=Model()
     var win:NSWindow!
     func applicationDidFinishLaunching(_ notification:Notification){
+        model.updateMenus={ [weak self] in self?.menus() }
+        menus()
+        setupWindow()
+    }
+    func menus(){
         let menu = NSMenu()
         let main = NSMenu()
-        let edit = NSMenu(title:"Edit")
+        let edit = NSMenu(title:model.tr("Edit"))
         menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = main
         menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = edit
-        main.addItem(withTitle:"Quit GlucoPulse",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        main.addItem(withTitle:model.tr("Quit GlucoPulse"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         for (title,action,key) in [("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")] {
-            edit.addItem(withTitle:title,action:NSSelectorFromString(action),keyEquivalent:key)
+            edit.addItem(withTitle:model.tr(title),action:NSSelectorFromString(action),keyEquivalent:key)
         }
         NSApp.mainMenu=menu
+    }
+    func setupWindow(){
         let host=NSHostingView(rootView:Widget(m:model))
         host.sizingOptions = []
         win=NSWindow(contentRect:NSRect(x:0,y:0,width:390,height:350),
@@ -302,13 +373,26 @@ final class Delegate:NSObject,NSApplicationDelegate {
         }
         win.makeKeyAndOrderFront(nil)
         #if UITEST
+        let original=model.language
+        let originalSeconds=model.seconds
+        model.target="100.64.0.1"
+        for interval in Model.intervals {
+            model.seconds=interval
+            precondition(model.timer?.timeInterval==Double(interval) && Model().seconds==interval)
+        }
+        model.seconds=originalSeconds
+        model.timer?.invalidate();model.target=nil
         var count=0
         Timer.scheduledTimer(withTimeInterval:0.12,repeats:true){timer in
             precondition(self.win.contentView!.bounds.size == NSSize(width:390,height:350))
+            self.model.language=count%4<2 ? "ru":"en"
+            precondition(Model().language==self.model.language)
             self.model.editing.toggle()
             count+=1
             if count==41 {
                 timer.invalidate()
+                precondition(self.model.tr("Settings")=="Настройки")
+                self.model.language=original
                 self.model.editing=false
                 self.model.show(ResultView(name:"Low glucose",detail:"Sample reading",value:"3.5 →"))
                 self.win.level = .normal
