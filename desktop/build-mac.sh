@@ -1,0 +1,12 @@
+set -eu
+d=GlucoPulse.app/Contents
+mkdir -p $d/MacOS $d/Resources
+cp Info.plist $d/
+cp Pulse.icns $d/Resources/
+for arch in arm64 x86_64; do
+ swiftc -module-cache-path "$PWD/cache" -target $arch-apple-macos13 -O main.swift -o "$arch"
+done
+lipo -create arm64 x86_64 -output $d/MacOS/GlucoPulse
+lipo -create ../work/link-darwin-arm64 ../work/link-darwin-amd64 -output "$d/MacOS/PulseLink"
+codesign --force -s - "$d/MacOS/PulseLink"
+codesign --force -s - GlucoPulse.app

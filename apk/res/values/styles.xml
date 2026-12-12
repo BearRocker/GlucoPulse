@@ -1,0 +1,10 @@
+<resources>
+<style name="ThemePulse" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">#101928</item>
+    <item name="android:colorAccent">#56E4BC</item>
+    <item name="android:fontFamily">sans</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:statusBarColor">#101928</item>
+    <item name="android:navigationBarColor">#101928</item>
+</style>
+</resources>

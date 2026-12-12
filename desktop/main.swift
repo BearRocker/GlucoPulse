@@ -1,0 +1,354 @@
+import AppKit
+import SwiftUI
+
+
+struct Reading: Decodable {
+    let date: Int64
+    let sgv: Int
+    let direction: String?
+}
+struct ResultView {
+    var name: String
+    var detail: String
+    var value = "—"
+    var normal = false
+}
+func decode(_ data: Data, low: Double, high: Double, now: Date = Date()) throws -> ResultView {
+    guard let r = try JSONDecoder().decode([Reading].self, from:data).first else {
+        return ResultView(name:"No readings",detail:"Check xDrip+")
+    }
+    guard (20...1000).contains(r.sgv), r.date > 0 else { throw URLError(.cannotParseResponse) }
+    let time = Date(timeIntervalSince1970:Double(r.date)/1000)
+    let minutes = now.timeIntervalSince(time)/60
+    let f = DateFormatter()
+    f.dateFormat = "dd.MM HH:mm"
+    guard minutes < 15 else {return ResultView(name:"Stale reading",detail:"Last reading "+f.string(from:time))}
+    f.dateFormat = "HH:mm"
+    let x = (Double(r.sgv)*10/18).rounded()/10
+    let arrow = ["DoubleDown":"↓↓","SingleDown":"↓","FortyFiveDown":"↘","Flat":"→","FortyFiveUp":"↗","SingleUp":"↑","DoubleUp":"↑↑"][r.direction ?? ""] ?? ""
+    return ResultView(name:x<=low ? "Low glucose" : x>=high ? "High glucose" : "In range",
+                      detail:minutes < 0 ? "Measured at  "+DateFormatter.localizedString(from:time,dateStyle:.short,timeStyle:.short) : f.string(from:time)+"   •   \(Int(minutes)) min ago",
+                      value:String(format:"%.1f",x)+" "+arrow,normal:x>low && x<high)
+}
+let mint = Color(red:0.34,green:0.89,blue:0.74)
+let bg = Color(red:0.082,green:0.118,blue:0.18)
+final class Model: ObservableObject {
+    @Published var result = ResultView(name:"Connect your phone",detail:"")
+    @Published var editing = true
+    @Published var ip = UserDefaults.standard.string(forKey:"ip") ?? ""
+    @Published var low = UserDefaults.standard.string(forKey:"low") ?? ""
+    @Published var high = UserDefaults.standard.string(forKey:"high") ?? ""
+    @Published var localIP = ""
+    @Published var login: URL?
+    @Published var network = "Connecting to Tailscale…"
+    @Published var error = ""
+    @Published var limits = ""
+    @Published var pin = (UserDefaults.standard.object(forKey:"pin") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(pin,forKey:"pin"); restoreWindows() }
+    }
+    var a = 0.0, b = 0.0
+    var target:String?
+    var process:Process?
+    var input:FileHandle?
+    var pending=false
+    var timer: Timer?
+    var serial = 0
+    var last = ""
+    var notified = Date.distantPast
+    var popup: NSPanel?
+    weak var window: NSWindow?
+    var testVisible=false
+    func restoreWindows(){
+        if let w=window {
+            w.level=pin ? .floating : .normal
+            w.collectionBehavior=pin ? [.canJoinAllSpaces,.fullScreenAuxiliary] : [.managed]
+            if pin && w.isVisible && !w.isMiniaturized && !NSApp.isHidden {w.orderFrontRegardless()}
+        }
+        if let panel=popup,!NSApp.isHidden {
+            if !NSScreen.screens.contains(where:{$0.visibleFrame.intersects(panel.frame)}) {position(panel)}
+            panel.orderFrontRegardless()
+        }
+    }
+    func position(_ panel:NSPanel){
+        if let f=(window?.screen ?? NSScreen.main)?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x:f.maxX-panel.frame.width-18,y:f.maxY-panel.frame.height-18))
+        }
+    }
+    func dismiss(){
+        popup?.orderOut(nil);popup=nil;testVisible=false
+    }
+    func alert(_ name:String,_ info:String,test:Bool=false,sound:Bool=true){
+        #if !UITEST
+        if sound { NSSound.beep() }
+        #endif
+        if test && popup != nil && !testVisible {popup?.orderFrontRegardless();return}
+        testVisible=test
+        let panel = popup ?? NSPanel(contentRect:NSRect(x:0,y:0,width:375,height:126),
+            styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        panel.isFloatingPanel=true
+        panel.hidesOnDeactivate=false
+        panel.isMovableByWindowBackground=true
+        panel.level = .popUpMenu
+        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
+        let content=NSHostingView(rootView:VStack(alignment:.leading,spacing:6){
+            HStack{
+                Text("GlucoPulse   /   xDrip+").foregroundColor(mint)
+                Spacer()
+                Button("Dismiss"){[weak self] in self?.dismiss()}.buttonStyle(.bordered)
+            }
+            Text(name).font(.title2.bold()).frame(maxWidth:.infinity,alignment:.leading).overlay(DragArea())
+            Text(info).lineLimit(2)
+        }.foregroundColor(.white).padding().frame(width:375,height:126,alignment:.leading).background(bg).preferredColorScheme(.dark))
+        content.sizingOptions=[]
+        panel.contentView=content
+        if popup==nil {position(panel)}
+        popup=panel
+        panel.orderFrontRegardless()
+    }
+    func apply(){
+        let bytes = ip.components(separatedBy:".").compactMap{UInt8($0)}
+        guard bytes.count==4,bytes.map({String($0)}).joined(separator:".")==ip,
+              bytes[0]==100 && (64...127).contains(bytes[1]) else {
+            error="Enter your phone’s Tailscale IP, e.g. 100.90.10.8";return
+        }
+        func number(_ s:String)->Double?{Double(s.replacingOccurrences(of:",",with:"."))}
+        guard let l=number(low),let h=number(high),l>0,h>l,h<100,(l*10).rounded()==l*10,(h*10).rounded()==h*10 else {
+            error="Use up to one decimal place. The high threshold must be greater than the low threshold.";return
+        }
+        a=l;b=h
+        for (k,v) in ["ip":ip,"low":low,"high":high]{UserDefaults.standard.set(v,forKey:k)}
+        target=ip; pending=false;dismiss()
+        limits=String(format:"Thresholds   %.1f  –  %.1f   mmol/L",l,h)
+        last="";error="";editing=false
+        timer?.invalidate()
+        let periodic=Timer(timeInterval:30,repeats:true){[weak self] _ in self?.poll()}
+        timer=periodic
+        RunLoop.main.add(periodic,forMode:.common)
+        poll()
+    }
+    func start(){
+        guard process == nil else{return}
+        let p=Process(), reader=Pipe(), writer=Pipe()
+        p.executableURL=Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("PulseLink")
+        p.standardOutput=reader;p.standardInput=writer;p.standardError=FileHandle.nullDevice
+        do{try p.run()}catch{network="Could not launch PulseLink";return}
+        process=p;input=writer.fileHandleForWriting
+        DispatchQueue.global().async{
+            var buffer=Data()
+            while true {
+                let part=reader.fileHandleForReading.availableData
+                if part.isEmpty{break}
+                buffer.append(part)
+                while let i=buffer.firstIndex(of:10){
+                    let line=String(decoding:buffer[..<i],as:UTF8.self)
+                    buffer.removeSubrange(...i)
+                    DispatchQueue.main.async{if self.process===p{self.receive(line)}}
+                }
+            }
+            DispatchQueue.main.async{
+                guard self.process===p else{return}
+                self.process=nil;self.input=nil;self.pending=false;self.localIP="";self.login=nil
+                self.network="Tailscale offline. Retrying in 15 seconds"
+                if self.target != nil{self.show(ResultView(name:"Disconnected",detail:self.network))}
+                DispatchQueue.main.asyncAfter(deadline:.now()+15){self.start()}
+            }
+        }
+    }
+    func receive(_ line:String){
+        if line.hasPrefix("LOGIN "),let url=URL(string:String(line.dropFirst(6))),url.scheme=="https",url.host=="login.tailscale.com"{
+            login=url;network="Sign in to Tailscale";editing=true;return
+        }
+        if line.hasPrefix("IP "){
+            localIP=String(line.dropFirst(3));login=nil;network="This Mac  "+localIP
+            if target != nil{poll()}
+            return
+        }
+        guard pending,line.hasPrefix("\(serial) ") else{return}
+        pending=false
+        let body=String(line.dropFirst(String(serial).count+1))
+        if body.hasPrefix("DATA "){
+            show((try? decode(Data(body.dropFirst(5).utf8),low:a,high:b)) ?? ResultView(name:"Invalid data",detail:"Check xDrip+"))
+        }else{
+            let hints=["ERR DENIED":"Check desktop pairing","ERR PEER":"Check the IP and Tailscale account","ERR SENSOR":"Check xDrip Web Service"]
+            show(ResultView(name:"No reading",detail:hints[body] ?? "Check your network and the Android app"))
+        }
+    }
+    func poll(){
+        guard let ip=target else{editing=true;return}
+        guard !pending else{return}
+        guard !localIP.isEmpty,let input=input else{
+            result=ResultView(name:"Waiting for network",detail:network)
+            if login != nil {editing=true}
+            return
+        }
+        serial+=1;let id=serial;pending=true
+        result=ResultView(name:"Refreshing…",detail:"Tailscale")
+        do{try input.write(contentsOf:Data("\(id) \(ip)\n".utf8))}
+        catch{pending=false;show(ResultView(name:"Disconnected",detail:"Restart the widget"));return}
+        DispatchQueue.main.asyncAfter(deadline:.now()+17){
+            if self.pending && self.serial==id{
+                self.pending=false;self.show(ResultView(name:"No response",detail:"Check your network and the phone app"))
+                self.process?.terminate()
+            }
+        }
+    }
+    func show(_ r:ResultView){
+        result=r
+        if r.normal {
+            if !testVisible {dismiss()}
+        } else {
+            let sound = last != r.name || Date().timeIntervalSince(notified)>=900
+            if sound || popup != nil {
+                alert(r.name,r.value=="—" ? r.detail : r.value+" mmol/L • "+r.detail,sound:sound)
+            }
+            if sound {notified=Date()}
+        }
+        last=r.name
+    }
+}
+// AppKit handles dragging across displays even when the app is inactive.
+struct DragArea:NSViewRepresentable {
+    final class Surface:NSView {
+        override func acceptsFirstMouse(for event:NSEvent?)->Bool {true}
+        override func mouseDown(with event:NSEvent){window?.performDrag(with:event)}
+    }
+    func makeNSView(context:Context)->Surface {Surface()}
+    func updateNSView(_ view:Surface,context:Context){}
+}
+struct Widget:View {
+    @ObservedObject var m:Model
+    var body:some View {
+        let r=m.result
+        let tint=r.normal ? mint : Color.orange
+        VStack(alignment:.leading,spacing:12){
+            HStack{
+                Text("xDrip+  ·  Tailscale").bold().foregroundColor(mint).overlay(DragArea())
+                Spacer()
+                Toggle("Always on top",isOn:$m.pin)
+            }
+            if !m.editing {
+                VStack(alignment:.leading,spacing:12){
+                HStack(alignment:.lastTextBaseline){
+                    Text(r.value).font(.system(size:56,weight:.semibold,design:.rounded)).foregroundColor(tint)
+                    Spacer()
+                    Text("mmol/L")
+                }
+                Text(r.name).font(.title2.bold()).foregroundColor(tint)
+                Text(r.detail).foregroundColor(.secondary)
+                Text(m.limits).foregroundColor(.secondary)
+                }.overlay(DragArea())
+                HStack{
+                    Button("Refresh"){m.poll()}
+                    Button("Test"){m.alert("Test alert","Checking sound and notifications",test:true)}
+                    Spacer()
+                    Button("Settings"){m.editing=true}
+                }
+            } else {
+                HStack {
+                    Text("Settings").font(.headline)
+                    Spacer()
+                    Button("Back"){m.editing=false}
+                }
+                HStack{
+                    Text(m.network).textSelection(.enabled).font(.callout)
+                    Spacer()
+                    if let url=m.login{ Button("Sign in"){NSWorkspace.shared.open(url)} }
+                }
+                HStack{Text("Phone IP");TextField("100.x.x.x",text:$m.ip)}
+                HStack{
+                    VStack(alignment:.leading){Text("Low • mmol/L");TextField("Threshold",text:$m.low)}
+                    VStack(alignment:.leading){Text("High • mmol/L");TextField("Threshold",text:$m.high)}
+                }
+                Text(m.error.isEmpty ? "Use the phone IP shown in the Android app. INCY can stay connected." : m.error).font(.callout).foregroundColor(m.error.isEmpty ? .secondary : .orange).fixedSize(horizontal:false,vertical:true)
+                Button(action:m.apply){Text("Save and connect").frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent).tint(.teal)
+                Text("Keep xDrip+ alerts enabled on your phone").font(.caption)
+            }
+        }.textFieldStyle(.roundedBorder).padding(16).frame(width:390,height:350).background(bg).preferredColorScheme(.dark)
+    }
+}
+final class Delegate:NSObject,NSApplicationDelegate {
+    let model=Model()
+    var win:NSWindow!
+    func applicationDidFinishLaunching(_ notification:Notification){
+        let menu = NSMenu()
+        let main = NSMenu()
+        let edit = NSMenu(title:"Edit")
+        menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = main
+        menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = edit
+        main.addItem(withTitle:"Quit GlucoPulse",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        for (title,action,key) in [("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")] {
+            edit.addItem(withTitle:title,action:NSSelectorFromString(action),keyEquivalent:key)
+        }
+        NSApp.mainMenu=menu
+        let host=NSHostingView(rootView:Widget(m:model))
+        host.sizingOptions = []
+        win=NSWindow(contentRect:NSRect(x:0,y:0,width:390,height:350),
+                     styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
+        win.isReleasedWhenClosed=false
+        win.contentView=host
+        win.title="GlucoPulse Link"
+        win.isMovableByWindowBackground=true
+        win.hidesOnDeactivate=false
+        model.window=win
+        model.restoreWindows()
+        win.center()
+        win.setFrameAutosaveName("GlucoPulseMain")
+        let workspace=NSWorkspace.shared.notificationCenter
+        for event in [NSWorkspace.activeSpaceDidChangeNotification,NSWorkspace.screensDidWakeNotification] {
+            workspace.addObserver(forName:event,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows()}
+        }
+        for event in [NSApplication.didChangeScreenParametersNotification,NSApplication.didUnhideNotification,NSApplication.didResignActiveNotification]{
+            NotificationCenter.default.addObserver(forName:event,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows()}
+        }
+        win.makeKeyAndOrderFront(nil)
+        #if UITEST
+        var count=0
+        Timer.scheduledTimer(withTimeInterval:0.12,repeats:true){timer in
+            precondition(self.win.contentView!.bounds.size == NSSize(width:390,height:350))
+            self.model.editing.toggle()
+            count+=1
+            if count==41 {
+                timer.invalidate()
+                self.model.editing=false
+                self.model.show(ResultView(name:"Low glucose",detail:"Sample reading",value:"3.5 →"))
+                self.win.level = .normal
+                self.model.restoreWindows()
+                precondition(self.win.level == (self.model.pin ? .floating : .normal))
+                DispatchQueue.main.asyncAfter(deadline:.now()+14){
+                    precondition(self.model.popup?.isVisible==true)
+                    self.model.dismiss()
+                    self.model.show(ResultView(name:"Low glucose",detail:"Sample reading",value:"3.5 →"))
+                    precondition(self.model.popup==nil)
+                    self.model.show(ResultView(name:"High glucose",detail:"Sample reading",value:"12.0 →"))
+                    precondition(self.model.popup?.isVisible==true)
+                    self.model.show(ResultView(name:"In range",detail:"Sample reading",value:"6.2 →",normal:true))
+                    precondition(self.model.popup==nil)
+                    print("PASS: layout, level, persistence, dismissal, state change and recovery")
+                    exit(0)
+                }
+            }
+        }
+        #else
+        signal(SIGPIPE,SIG_IGN)
+        model.start()
+        if !model.ip.isEmpty {model.apply()}
+        NSApp.activate(ignoringOtherApps:true)
+        #endif
+        NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows();self?.model.poll()}
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
+}
+#if TEST
+for (sgv,age,name) in [(72,0,"Low glucose"),(180,0,"High glucose"),(108,900,"Stale reading"),(108,-90,"In range"),(180,-7200,"High glucose")]{
+    let data=Data("[{\"sgv\":\(sgv),\"date\":\((2000000000-age)*1000)}]".utf8)
+    let v=try! decode(data,low:4,high:10,now:Date(timeIntervalSince1970:2000000000))
+    precondition(v.name==name)
+}
+print("PASS")
+#else
+let app=NSApplication.shared
+let delegate=Delegate()
+app.delegate=delegate
+app.setActivationPolicy(.regular)
+app.run()
+#endif
