@@ -53,7 +53,7 @@
   "Back": "Назад",
   "Sign in": "Войти",
   "Threshold": "Ваш порог",
-  "Use the phone IP shown in the Android app. INCY can stay connected.": "Введите IP телефона из приложения Android. INCY можно оставить включённым.",
+  "Use the phone IP shown in the Android app.": "Введите IP телефона из приложения Android.",
   "Edit": "Правка",
   "Quit GlucoPulse": "Завершить GlucoPulse",
   "Cut": "Вырезать",
@@ -72,5 +72,9 @@
   "This Mac": "Этот Mac",
   "Could not save preferences": "Не удалось сохранить настройки",
   "Light theme": "Светлая тема",
-  "Accent color": "Цвет акцента"
+  "Accent color": "Цвет акцента",
+  "Disconnect from Tailscale": "Отключиться от Tailscale",
+  "Connect to Tailscale": "Подключить Tailscale",
+  "Tailscale disconnected": "Tailscale отключён",
+  "Connect": "Включить"
 }

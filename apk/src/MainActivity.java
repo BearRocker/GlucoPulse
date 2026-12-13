@@ -15,13 +15,13 @@ import android.text.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
-    private int BG=0xff101928,CARD=0xff1b293e,SOFT=0xffb5c5dd,MINT=0xff56e4bc,WHITE=0xfff3f6fc,ORANGE=0xffffbb7e;
+    private int BG=0xff18181b,CARD=0xff242427,SOFT=0xffc4c4ca,MINT=0xff56e4bc,WHITE=0xfffafafa,ORANGE=0xffffbb7e;
     private LinearLayout root;
-    private TextView status,address,detail,sensor;
+    private TextView status,address,detail,sensor,help;
     private EditText ip;
     private Button start,login,pair;
     private LinearLayout computers;
-    private int secondary=0xff29384f,ink,accent;
+    private int secondary=0xff35353a,ink,accent;
     private SharedPreferences prefs;
     private int revision=-1;
     private boolean saved;
@@ -136,8 +136,8 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout card(){
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(shape(CARD,20));l.setPadding(dp(18),dp(17),dp(18),dp(18));
-        return add(root,l,16,-1);
+        l.setBackground(shape(CARD,14));l.setPadding(dp(18),dp(17),dp(18),dp(18));
+        return add(root,l,12,-1);
     }
     private Button button(LinearLayout parent,String s,boolean primary,View.OnClickListener onClick){
         Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);
@@ -175,7 +175,7 @@ public final class MainActivity extends Activity {
         if(ratio>=4.5||ratio<=1/4.5)MINT=accent;
         ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(BG);
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20),dp(24),dp(20),dp(26));scroll.addView(root);
+        root.setPadding(dp(16),dp(12),dp(16),dp(20));scroll.addView(root);
         scroll.setOnApplyWindowInsetsListener((v,in)->{
             v.setPadding(in.getSystemWindowInsetLeft(),in.getSystemWindowInsetTop(),in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom());
             return in;
@@ -184,13 +184,11 @@ public final class MainActivity extends Activity {
         LinearLayout row=add(root,new LinearLayout(this),0,-1);
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView brand=label(row,"GlucoPulse Link",16,MINT,true,0);
-        brand.setLetterSpacing(.08f);
+        brand.setLetterSpacing(.01f);
         brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         Button languages=button(row,Language.current(this).equals("ru")?"Русский ▾":"English ▾",false,v->chooseLanguage());
         languages.setContentDescription(getString(R.string.language));
         languages.setLayoutParams(new LinearLayout.LayoutParams(dp(116),dp(48)));
-        label(root,getString(R.string.channel),26,WHITE,true,8);
-        label(root,getString(R.string.vpn),14,SOFT,false,5);
         LinearLayout net=card();
         status=label(net,"",18,WHITE,true,0);
         address=label(net,"",17,MINT,true,8);address.setTextIsSelectable(true);
@@ -229,6 +227,8 @@ public final class MainActivity extends Activity {
         label(source,getString(R.string.source),17,WHITE,true,0);
         sensor=label(source,"",14,SOFT,false,6);
         button(source,getString(R.string.check),false,v->testSensor());
+        help=label(source,getString(R.string.instructions),14,SOFT,false,8);
+        help.setVisibility(View.GONE);
         LinearLayout appearance=card();
         Switch theme=add(appearance,new Switch(this),0,48);
         theme.setText(R.string.light);theme.setTextColor(WHITE);
@@ -237,7 +237,6 @@ public final class MainActivity extends Activity {
             prefs.edit().putBoolean("light",checked).apply();recreate();
         });
         button(appearance,getString(R.string.accent)+String.format("  #%06X",accent&0xffffff),true,v->chooseAccent());
-        label(root,getString(R.string.instructions),14,SOFT,false,18);
         label(root,getString(R.string.background),13,SOFT,false,10);
         if(getSharedPreferences("link",0).getBoolean("enabled",false)&&!LinkService.running)command(null,null);
     }
@@ -278,7 +277,7 @@ public final class MainActivity extends Activity {
                 }
             }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
             final String result=msg;
-            ui.post(()->{testing=false;sensor.setText(result);sensor.setTextColor(result.startsWith(getString(R.string.received))?MINT:ORANGE);});
+            ui.post(()->{testing=false;help.setVisibility(result.equals(getString(R.string.no_service))?View.VISIBLE:View.GONE);sensor.setText(result);sensor.setTextColor(result.startsWith(getString(R.string.received))?MINT:ORANGE);});
         },"xDrip check").start();
     }
     private final Runnable tick=new Runnable(){public void run(){

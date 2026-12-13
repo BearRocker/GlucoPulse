@@ -11,11 +11,11 @@ using System.IO;
 using System.Media;
 using System.Threading.Tasks;
 
-[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.1")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.0.1")]
 [assembly: System.Reflection.AssemblyProduct("GlucoPulse Link")]
 public class Pulse : Form {
-    static Color bg=Color.FromArgb(21,30,46), mint=Color.FromArgb(86,228,188), muted=Color.FromArgb(181,196,219), warn=Color.FromArgb(255,182,106);
+    static Color bg=Color.FromArgb(24,24,27), mint=Color.FromArgb(86,228,188), muted=Color.FromArgb(196,196,202), warn=Color.FromArgb(255,182,106);
     Label value,status,age,limits,error,brand;
     CheckBox light;
     Button accentButton,save;
@@ -34,22 +34,22 @@ public class Pulse : Form {
         foreach(Control c in parent.Controls){
             c.ForeColor=c is Label?muted:ForeColor;
             if(c is Button||c is TextBox||c is ComboBox)
-                c.BackColor=light.Checked?Color.FromArgb(224,233,243):Color.FromArgb(41,56,79);
+                c.BackColor=light.Checked?Color.FromArgb(224,233,243):Color.FromArgb(53,53,58);
             if(c is Panel)PaintControls(c);
         }
     }
     void Palette(){
         bool white=light.Checked;
-        BackColor=white?Color.FromArgb(242,246,250):Color.FromArgb(16,24,38);
+        BackColor=white?Color.FromArgb(242,246,250):Color.FromArgb(24,24,27);
         ForeColor=white?Color.FromArgb(21,32,54):Color.White;
-        muted=white?Color.FromArgb(68,86,109):Color.FromArgb(181,196,219);
+        muted=white?Color.FromArgb(68,86,109):Color.FromArgb(196,196,202);
         warn=white?Color.FromArgb(159,64,0):Color.FromArgb(255,182,106);
         accent=custom??(white?Color.FromArgb(0,104,87):Color.FromArgb(86,228,188));
         double lum=Brightness(accent);
         mint=(white?lum<.16:lum>.23)?accent:ForeColor;
         PaintControls(this);
         brand.ForeColor=mint;
-        value.ForeColor=status.ForeColor=normal?mint:warn;
+        value.ForeColor=status.ForeColor=value.Text=="—"?muted:normal?mint:warn;
         save.BackColor=accentButton.BackColor=accent;
         save.ForeColor=accentButton.ForeColor=lum>.179?Color.Black:Color.White;
     }
@@ -78,6 +78,9 @@ public class Pulse : Form {
         foreach(string name in durations)frequency.Items.Add(T(name));
         frequency.SelectedIndex=intervalIndex;
         timer.Interval=intervals[intervalIndex]*1000;
+        Caption(connection,paused?"Connect to Tailscale":"Disconnect from Tailscale");
+        Caption(refresh,paused?"Connect":"Refresh");
+        login.Enabled=!paused;
         Palette();
         UpdateTray();
     }
@@ -85,7 +88,7 @@ public class Pulse : Form {
         string title="GlucoPulse • "+value.Text+" "+status.Text;
         tray.Text=title.Length>63?title.Substring(0,63):title;
         string number=value.Text.Split(' ')[0];
-        Color fill=number=="—"?Color.FromArgb(61,78,99):normal?accent:warn;
+        Color fill=number=="—"?Color.FromArgb(69,69,75):normal?accent:warn;
         string key=number+":"+fill.ToArgb();
         if(iconKey==key)return;
         using(var bitmap=new Bitmap(32,32))
@@ -117,7 +120,7 @@ public class Pulse : Form {
         RenderOptions();
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.Checked?"light":"midnight",custom?.ToArgb().ToString()??""});
+            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.Checked?"light":"midnight",custom?.ToArgb().ToString()??"",paused?"paused":"online"});
         }catch{Caption(error,"Could not save preferences");}
         if(changed&&url!=null)Poll();
     }
@@ -134,7 +137,38 @@ public class Pulse : Form {
         return true;
     }
     TextBox host,low,high;
-    Button login;
+    Button login,connection,refresh;
+    bool paused;
+    void ToggleNetwork(){
+        paused=!paused;
+        if(paused){
+            generation++;busy=false;
+            timer.Stop();ageTimer.Stop();
+            var old=link;
+            link=null;
+            if(old!=null){
+                try{old.StandardInput.Close();}
+                catch(InvalidOperationException){}
+                catch(IOException){}
+            }
+            Offline();
+        }else{
+            Caption(error,"Connecting to Tailscale…");
+            Caption(status,url==null?"Connect your phone":"Waiting for network");
+            StartLink();
+            if(url!=null)timer.Start();
+        }
+        SaveOptions();
+    }
+    void Offline(){
+        local=null;auth=null;last="";normal=false;
+        Caption(login,"Tailscale");
+        Caption(error,"Tailscale disconnected");
+        Caption(status,"Tailscale disconnected");
+        Caption(age,"");Caption(value,"—");
+        status.ForeColor=value.ForeColor=muted;
+        UpdateTray();
+    }
     string auth,local;
     Process link;
     Panel settings;
@@ -163,7 +197,7 @@ public class Pulse : Form {
         return Add(p,new Label{Text=s,ForeColor=muted,Font=new Font("Segoe UI",size,GraphicsUnit.Pixel),TextAlign=ContentAlignment.MiddleLeft},x,y,w,h);
     }
     Button B(Control p,string s,int x,int y,int w,Action action){
-        var b=Add(p,new Button{Text=s,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(44,59,80),ForeColor=Color.White},x,y,w,34);
+        var b=Add(p,new Button{Text=s,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(53,53,58),ForeColor=Color.White},x,y,w,34);
         b.FlatAppearance.BorderSize=0;b.Click+=(o,e)=>action();return b;
     }
     TextBox Field(string s,int x,int y,int w){
@@ -179,6 +213,7 @@ public class Pulse : Form {
             var saved=File.ReadAllLines(options);
             ru=saved[0]=="ru";
             intervalIndex=Math.Max(0,Array.IndexOf(intervals,int.Parse(saved[1])));
+            paused=saved.Length>4 && saved[4]=="paused";
             bright=saved.Length>2&&saved[2]=="light";
             if(saved.Length>3&&int.TryParse(saved[3],out int rgb))custom=Color.FromArgb(rgb);
         }catch{}
@@ -188,15 +223,15 @@ public class Pulse : Form {
         Font=new Font("Segoe UI",14,GraphicsUnit.Pixel);BackColor=bg;ForeColor=Color.White;
         FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;TopMost=true;
         StartPosition=FormStartPosition.CenterScreen;
-        brand=L(this,"xDrip+  /  Tailscale",20,12,178,28,16);
+        brand=L(this,"xDrip+",20,12,178,28,16);
         var pin=Add(this,new CheckBox{Checked=true,Text="Always on top"},205,12,145,28);
         pin.CheckedChanged+=(o,e)=>TopMost=pin.Checked;
         value=L(this,"—",16,42,235,80,54);L(this,"mmol/L",257,76,90,30,16);
         status=L(this,"Connect your phone",20,124,325,30,20);
         age=L(this,"",20,158,330,24);limits=L(this,"",20,184,330,24);
-        B(this,"Refresh",20,222,101,()=>Poll());B(this,"Test",130,222,74,()=>Alert("Test alert","Checking sound and notifications"));
+        refresh=B(this,"Refresh",20,222,101,()=>{if(paused)ToggleNetwork();else Poll();});B(this,"Test",130,222,74,()=>Alert("Test alert","Checking sound and notifications"));
         toggle=B(this,"Settings",213,222,127,()=>Open(!settings.Visible));
-        settings=Add(this,new Panel(),0,264,360,374);
+        settings=Add(this,new Panel(),0,264,360,414);
         host=Field("Phone IP",20,0,151);
         login=B(settings,"Connecting…",187,18,153,()=>{
             if(auth!=null)Process.Start(new ProcessStartInfo(auth){UseShellExecute=true});
@@ -211,8 +246,9 @@ public class Pulse : Form {
                 if(dialog.ShowDialog(this)==DialogResult.OK){custom=dialog.Color;SaveOptions();}
             }
         });
-        save=B(settings,"Save and connect",20,293,320,Apply);
-        L(settings,"Keep xDrip+ alerts enabled on your phone",20,335,325,24,13);
+        connection=B(settings,"Disconnect from Tailscale",20,288,320,ToggleNetwork);
+        save=B(settings,"Save and connect",20,332,320,()=>Apply());
+        L(settings,"Keep xDrip+ alerts enabled on your phone",20,373,325,24,13);
         L(settings,"Language",20,174,151,23);
         L(settings,"Refresh interval",187,174,153,23);
         language=Add(settings,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},20,201,151,28);
@@ -230,14 +266,23 @@ public class Pulse : Form {
         timer.Tick+=(o,e)=>Poll();
         try{var a=File.ReadAllLines(path);host.Text=a[0];low.Text=a[1];high.Text=a[2];}catch{}
         Open(true);
-        Shown+=(o,e)=>{StartLink();if(host.Text.Length>0)Apply();};
+        Shown+=(o,e)=>{
+            if(!paused)StartLink();
+            if(host.Text.Length>0)Apply(true);
+            if(paused)Offline();
+        };
     }
     void Open(bool show){
-        settings.Visible=show;ClientSize=new Size(360,show?638:276);Caption(toggle,show?"Hide":"Settings");
+        int height=Math.Min(678,Screen.FromControl(this).WorkingArea.Height-(Height-ClientSize.Height));
+        settings.AutoScroll=true;
+        settings.Height=Math.Max(120,height-settings.Top);
+        settings.Visible=show;
+        ClientSize=new Size(360,show?height:276);
+        Caption(toggle,show?"Back":"Settings");
         if(Bottom>Screen.FromControl(this).WorkingArea.Bottom)Top=Math.Max(Screen.FromControl(this).WorkingArea.Top,Screen.FromControl(this).WorkingArea.Bottom-Height);
     }
     static bool Num(string s,out double n)=>double.TryParse(s.Trim().Replace(',','.'),NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out n);
-    void Apply(){
+    void Apply(bool restoring=false){
         string ip=host.Text.Trim();double a,b;
         if(!System.Text.RegularExpressions.Regex.IsMatch(ip,@"^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.")||ip.Split('.').Length!=4||!Array.TrueForAll(ip.Split('.'),s=>byte.TryParse(s,out byte v)&&v.ToString()==s)){
             Caption(error,"Enter a Tailscale IP, e.g. 100.90.10.8");return;}
@@ -249,7 +294,10 @@ public class Pulse : Form {
         ageTimer.Stop();Caption(value,"—");UpdateTray();
         url=ip;lower=a;upper=b;
         Caption(limits,$"Thresholds   {a:F1}  –  {b:F1}   mmol/L");
-        generation++;busy=false;last="";Open(false);timer.Start();Poll();
+        generation++;busy=false;last="";Open(false);
+        if(paused && restoring)return;
+        if(paused)ToggleNetwork();
+        timer.Start();Poll();
     }
     void Alert(string title,string body){
         tray.ShowBalloonTip(9000,T(title),T(body),ToolTipIcon.Warning);SystemSounds.Exclamation.Play();
@@ -265,16 +313,17 @@ public class Pulse : Form {
     }
     public class Reading{public long date{get;set;}public int sgv{get;set;}public string direction{get;set;}}
     async void StartLink(){
-        if(link!=null||IsDisposed)return;
+        if(paused||link!=null||IsDisposed)return;
+        Process current=null;
         Caption(login,"Connecting…");
         try{
             var info=new ProcessStartInfo(Path.Combine(Application.StartupPath,"PulseLink.exe")){
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8
             };
-            link=Process.Start(info);
+            current=Process.Start(info);link=current;
             string line;
-            while((line=await link.StandardOutput.ReadLineAsync())!=null){
-                if(IsDisposed)return;
+            while((line=await current.StandardOutput.ReadLineAsync())!=null){
+                if(IsDisposed||paused||link!=current)return;
                 if(line.StartsWith("LOGIN https://login.tailscale.com/",StringComparison.Ordinal)){
                     auth=line.Substring(6);Caption(login,"Sign in to Tailscale");Open(true);
                 } else if(line.StartsWith("IP ")){
@@ -284,14 +333,16 @@ public class Pulse : Form {
                 } else if(busy && line.StartsWith(generation+" ")) Receive(line.Substring(line.IndexOf(' ')+1));
             }
         }catch(Exception){}
-        if(IsDisposed)return;
-        link?.Dispose();link=null;auth=null;local=null;busy=false;
+        finally{current?.Dispose();}
+        if(IsDisposed||paused||link!=current)return;
+        link=null;auth=null;local=null;busy=false;
         Caption(login,"Retry");
         ageTimer.Stop();if(url!=null)Display("—","Disconnected","Check PulseLink.exe and your connection");
         await Task.Delay(15000);
         if(!IsDisposed&&link==null)StartLink();
     }
     async void Poll(){
+        if(paused)return;
         if(url==null){Open(true);return;}if(busy)return;
         if(local==null){ageTimer.Stop();Caption(value,"—");Caption(status,"Waiting for network");Caption(age,"Tailscale");UpdateTray();return;}
         int g=++generation;busy=true;

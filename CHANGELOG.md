@@ -1,3 +1,10 @@
+# 1.6.0 preview 2
+
+- На Mac кнопки «Настройки» и «Назад» меняют экран с одного нажатия. Размер окна синхронизирован с активным экраном.
+- Встроенное подключение Tailscale можно отключить и возобновить с сохранёнными настройками. Тёмная тема стала графитовой.
+- macOS now switches between Settings and Back with one click and resizes the window after navigation.
+- Disconnect or resume the embedded Tailscale client without losing settings. The dark theme now uses neutral charcoal tones.
+
 # 1.6.0 preview
 
 - Android сохраняет несколько компьютеров. Можно выбирать получателей и автоматически отключать передачу через 20 минут без запросов. После остановки нажмите «Включить передачу».

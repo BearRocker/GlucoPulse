@@ -1,7 +1,7 @@
 <resources>
     <string name="off">"Sharing is off"</string>
     <string name="channel">"Desktop connection"</string>
-    <string name="stop">"Stop"</string>
+    <string name="stop">"Disconnect from Tailscale"</string>
     <string name="connecting">"Connecting to Tailscale…"</string>
     <string name="checking">"Checking computer…"</string>
     <string name="failed">"Could not start the ARM64 module"</string>
@@ -11,15 +11,14 @@
     <string name="enter_address">"Enter your computer’s address"</string>
     <string name="enabled">"Desktop access enabled"</string>
     <string name="not_found">"Computer not found. Check the IP and account"</string>
-    <string name="vpn">"Via Tailscale  ·  INCY can stay connected"</string>
     <string name="browser">"Install a browser to sign in"</string>
     <string name="computer_ip">"Computer IP · 100.x.x.x"</string>
     <string name="cancel">"Cancel"</string>
     <string name="setup">"Start setup"</string>
-    <string name="source">"Data source   /   xDrip+"</string>
+    <string name="source">"xDrip+"</string>
     <string name="check">"Check xDrip+"</string>
     <string name="instructions">"In xDrip+, turn on xDrip Web Service. Keep Open Web Service off."</string>
-    <string name="background">"Once enabled, sharing starts after a reboot. Stop also turns off automatic startup. Keep xDrip+ alerts on."</string>
+    <string name="background">"Disconnecting also turns off automatic startup. Keep xDrip+ alerts on."</string>
     <string name="invalid_address">"Enter the widget address, e.g. 100.90.10.8"</string>
     <string name="blocked">"Android blocked startup. Check background restrictions."</string>
     <string name="checking_sensor">"Checking local web service…"</string>

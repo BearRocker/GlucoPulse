@@ -1,7 +1,7 @@
 <resources>
     <string name="off">"Передача выключена"</string>
     <string name="channel">"Связь с компьютером"</string>
-    <string name="stop">"Остановить"</string>
+    <string name="stop">"Отключиться от Tailscale"</string>
     <string name="connecting">"Подключение к Tailscale…"</string>
     <string name="checking">"Проверка компьютера…"</string>
     <string name="failed">"Не удалось запустить модуль ARM64"</string>
@@ -11,15 +11,14 @@
     <string name="enter_address">"Укажите адрес компьютера"</string>
     <string name="enabled">"Доступ для компьютера включён"</string>
     <string name="not_found">"Компьютер не найден. Проверьте IP и аккаунт"</string>
-    <string name="vpn">"Через Tailscale  ·  INCY можно оставить включённым"</string>
     <string name="browser">"Для входа нужен браузер"</string>
     <string name="computer_ip">"IP компьютера · 100.x.x.x"</string>
     <string name="cancel">"Отмена"</string>
     <string name="setup">"Начать настройку"</string>
-    <string name="source">"Источник   /   xDrip+"</string>
+    <string name="source">"xDrip+"</string>
     <string name="check">"Проверить xDrip+"</string>
     <string name="instructions">"В xDrip+ включите xDrip Web Service. Оставьте Open Web Service выключенным."</string>
-    <string name="background">"После настройки служба запускается при перезагрузке. Кнопка «Остановить» отключает и автозапуск. Оставьте тревоги xDrip+ включёнными."</string>
+    <string name="background">"Отключение также отменяет автозапуск. Оставьте оповещения xDrip+ включёнными."</string>
     <string name="invalid_address">"Введите адрес из виджета, например 100.90.10.8"</string>
     <string name="blocked">"Android запретил запуск. Проверьте ограничения фоновой работы."</string>
     <string name="checking_sensor">"Проверяю локальный веб-сервис…"</string>

@@ -1,6 +1,6 @@
 # GlucoPulse Link
 
-**1.6.0 preview** · Download links point to the latest stable release. / Ссылки для скачивания ведут на стабильный релиз. Новые функции доступны в сборках этой ветки.
+**1.6.0 preview 2** · Download links point to the latest stable release. / Ссылки для скачивания ведут на стабильный релиз. Новые функции доступны в сборках этой ветки.
 
 [English](#english) · [Русский](#русский) · [Downloads / Скачать](https://github.com/BearRocker/GlucoPulse/releases/latest)
 
@@ -35,10 +35,12 @@ The APK is signed with the project's own key. The Mac app is ad hoc signed and h
 
 ### Computers and sharing
 
+- On the desktop, **Settings → Disconnect from Tailscale** stops this widget’s network client and polling, including after a restart. **Connect to Tailscale** resumes with saved settings. On Android, disconnecting stops sharing with all computers. Neither action removes the device from your account.
+
 - Repeat step 4 for each computer. The phone remembers verified IPs and the selection. Uncheck a computer to deny new requests without removing its address. An existing pairing from 1.5.1 is imported automatically.
 - By default, sharing and automatic startup stop after **20 minutes without a request** from any selected computer. Sleep or loss of connectivity can trigger this. Use **Start sharing** on Android to resume, or disable the timeout for continuous use. Local xDrip+ checks do not reset the timer.
 - The Mac menu bar shows the value and trend. The Windows tray shows the value with the trend in its tooltip. A dash means no current reading. Minimize the widget to keep monitoring. Click the indicator to restore it. Closing the widget quits the app.
-- Choose **Light theme** or leave it off for midnight. Set **Accent color** in desktop settings or below the Android source check. Android supports RGB sliders and hex codes.
+- Choose **Light theme** or leave it off for charcoal. Set **Accent color** in desktop settings or below the Android source check. Android supports RGB sliders and hex codes.
 
 ### Language and refresh interval
 
@@ -51,7 +53,7 @@ The APK is signed with the project's own key. The Mac app is ad hoc signed and h
 
 - Drag the widget by the reading or window background. **Always on top** keeps it above normal windows. On macOS, alerts remain visible until dismissed, replaced or cleared by a reading in range. Use **Dismiss** to close a test alert. On Windows, minimizing sends the widget to the tray.
 - Values are converted from mg/dL to mmol/L by dividing by 18 and rounding to one decimal place. Alerts include the threshold itself and repeat every 15 minutes while the same warning continues. Readings at least 15 minutes old are hidden. Future timestamps are displayed with the measurement date and time. Check both device clocks.
-- Android starts sharing after reboot once enabled. **Stop** disables sharing and automatic startup. For desktop startup, add the app to macOS Login Items or put a Windows shortcut to GlucoPulse.exe in `shell:startup`.
+- Android starts sharing after reboot once enabled. **Disconnect from Tailscale** disables sharing and automatic startup. For desktop startup, add the app to macOS Login Items or put a Windows shortcut to GlucoPulse.exe in `shell:startup`.
 
 ### Privacy and troubleshooting
 
@@ -81,10 +83,12 @@ APK подписан ключом проекта. У версии для Mac л�
 
 ### Компьютеры и передача
 
+- На компьютере выберите **Настройки → Отключиться от Tailscale**. Виджет остановит свой сетевой модуль и опрос до ручного подключения, даже после перезапуска. Для возврата нажмите **Подключить Tailscale**. На телефоне отключение останавливает передачу всем компьютерам. Привязка устройств к аккаунту сохраняется.
+
 - Повторите шаг 4 для каждого компьютера. Телефон запоминает проверенные IP и галочки. Снимите галочку, чтобы закрыть доступ для новых запросов и сохранить адрес. Привязка из 1.5.1 переносится автоматически.
 - По умолчанию через **20 минут без запросов** от выбранных компьютеров отключаются передача и её автозапуск. Это возможно при потере сети или переходе компьютера в сон. Для возобновления нажмите **Включить передачу** на телефоне. Если нужна непрерывная работа, отключите таймер. Локальная проверка xDrip+ таймер не сбрасывает.
 - В строке меню Mac видны значение и тренд. В трее Windows видно число, при наведении — тренд. Прочерк означает отсутствие актуального показания. Чтобы продолжить наблюдение, сверните виджет. Нажмите на индикатор, чтобы вернуть окно. Закрытие окна завершает приложение.
-- В настройках виджета или под проверкой источника на Android включите **Светлую тему** или оставьте тёмную Midnight. Выберите **Цвет акцента**. На Android доступны ползунки RGB и ввод HEX.
+- В настройках виджета или под проверкой источника на Android включите **Светлую тему** или оставьте тёмную графитовую тему. Выберите **Цвет акцента**. На Android доступны ползунки RGB и ввод HEX.
 
 ### Язык и интервал опроса
 
@@ -98,7 +102,7 @@ APK подписан ключом проекта. У версии для Mac л�
 
 - Перетаскивайте виджет за область показаний или фон окна. **Поверх окон** закрепляет его поверх обычных окон. На Mac предупреждение остаётся до нажатия **Закрыть**, смены предупреждения или возврата показания в заданный диапазон. Тестовое сообщение закрывается кнопкой **Закрыть**. На Windows виджет сворачивается в трей.
 - Значение в мг/дл делится на 18 и округляется до десятых. Сигнал срабатывает на границе и за пределами порогов. Повтор при том же состоянии происходит через 15 минут. Замеры возрастом от 15 минут скрываются. При опережающем времени отображаются дата и время измерения. Проверяйте часы обоих устройств.
-- После включения передачи Android запускает службу при перезагрузке. **Остановить** отключает передачу и автозапуск. На Mac добавьте виджет в объекты входа, на Windows поместите ярлык GlucoPulse.exe в папку `shell:startup`.
+- После включения передачи Android запускает службу при перезагрузке. **Отключиться от Tailscale** отключает передачу и автозапуск. На Mac добавьте виджет в объекты входа, на Windows поместите ярлык GlucoPulse.exe в папку `shell:startup`.
 
 ### Конфиденциальность и диагностика
 
