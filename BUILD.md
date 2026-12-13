@@ -17,4 +17,4 @@ sh build-win.sh
 cp ../work/link-windows-amd64 PulseLink.exe
 ```
 
-Run the [Android APK build](apk/BUILD.md) from the project root using the phone binary produced above. Ship GlucoPulse.app as GlucoPulse Link.app, and GlucoPulse.exe with PulseLink.exe. Include README.md and NOTICE.txt in both desktop archives. The legacy Termux script in android/ is optional and is not required by the APK. For the Swift decoding checks build main.swift with -DTEST. For a GUI layout smoke test use -DUITEST.
+Run the [Android APK build](apk/BUILD.md) from the project root using the phone binary produced above. Ship GlucoPulse.app as GlucoPulse Link.app, and GlucoPulse.exe with PulseLink.exe. Include README.md and NOTICE.txt in both desktop archives. Run `go test -tags ts_omit_logtail .` inside `bridge` to test device access and a local Tailscale network. For the Swift decoding checks build main.swift with -DTEST. For a GUI layout smoke test use -DUITEST.

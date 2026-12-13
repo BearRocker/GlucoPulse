@@ -70,5 +70,7 @@
   "Thresholds": "Пороги",
   "This PC": "Этот ПК",
   "This Mac": "Этот Mac",
-  "Could not save preferences": "Не удалось сохранить настройки"
+  "Could not save preferences": "Не удалось сохранить настройки",
+  "Light theme": "Светлая тема",
+  "Accent color": "Цвет акцента"
 }

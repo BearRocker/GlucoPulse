@@ -1,3 +1,11 @@
+# 1.6.0 preview
+
+- Android сохраняет несколько компьютеров. Можно выбирать получателей и автоматически отключать передачу через 20 минут без запросов. После остановки нажмите «Включить передачу».
+- Показания доступны в строке меню macOS и трее Windows. Все три приложения поддерживают светлую тему, Midnight и выбор цвета акцента.
+
+- Android remembers multiple computers and lets you select recipients. Sharing can stop after 20 minutes without requests. Tap “Start sharing” to resume.
+- Readings appear in the macOS menu bar and Windows tray. All three apps support light and midnight themes with a custom accent.
+
 # GlucoPulse Link 1.5.1
 
 ## Русский
@@ -14,9 +22,9 @@
 
 [Setup / Настройка](https://github.com/BearRocker/GlucoPulse#readme)
 
-Checked the Android upgrade in an Android 15 emulator, macOS preferences and alert behavior, and C# translations. The Windows application was compiled but not run on Windows. Keep xDrip+ alarms enabled.
+Checked the Android upgrade in an Android 15 emulator, macOS preferences and alert behavior, and C# translations. The user confirmed successful startup on Windows. Keep xDrip+ alarms enabled.
 
-Проверены обновление в эмуляторе Android 15, настройки и оповещения на Mac, переводы в коде Windows. Приложение Windows собрано, но на Windows не запускалось. Оставьте тревоги xDrip+ включёнными.
+Проверены обновление в эмуляторе Android 15, настройки и оповещения на Mac, переводы в коде Windows. Пользователь подтвердил успешный запуск на Windows. Оставьте тревоги xDrip+ включёнными.
 
 # GlucoPulse Link 1.5.0
 
@@ -40,6 +48,6 @@ Install the APK and one desktop archive. Keep the two Windows executables togeth
 
 [Setup / Настройка](https://github.com/BearRocker/GlucoPulse#readme) · [Build instructions / Сборка](https://github.com/BearRocker/GlucoPulse/blob/v1.5.0/BUILD.md)
 
-Tested with simulated readings on macOS, Android 15 emulation and a local two-node Tailscale network. Windows was compiled only. Physical Android devices and real INCY connections remain unverified.
+Tested with simulated readings on macOS, Android 15 emulation and a local two-node Tailscale network. Physical Android devices and real INCY connections remain unverified.
 
-Проверено с тестовыми данными на macOS, в эмуляторе Android 15 и локальной сети из двух узлов Tailscale. Для Windows проверена только сборка. Работа на реальном телефоне с INCY не проверялась.
+Проверено с тестовыми данными на macOS, в эмуляторе Android 15 и локальной сети из двух узлов Tailscale. Работа на реальном телефоне с INCY не проверялась.

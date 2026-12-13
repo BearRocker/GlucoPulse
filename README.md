@@ -1,5 +1,7 @@
 # GlucoPulse Link
 
+**1.6.0 preview** · Download links point to the latest stable release. / Ссылки для скачивания ведут на стабильный релиз. Новые функции доступны в сборках этой ветки.
+
 [English](#english) · [Русский](#русский) · [Downloads / Скачать](https://github.com/BearRocker/GlucoPulse/releases/latest)
 
 <p align="center"><img height="350" src="docs/widget.png" alt="GlucoPulse Link on macOS with a simulated glucose reading and sample thresholds">
@@ -7,7 +9,7 @@
 
 ## English
 
-GlucoPulse Link shows the latest xDrip+ glucose reading, trend arrow and measurement time on a Mac or Windows PC. The Android app reads xDrip+ on the phone and shares one reading with one paired computer over [Tailscale](https://tailscale.com/docs/features/tsnet). The devices can be on different networks. The example above uses simulated data.
+GlucoPulse Link shows the latest xDrip+ glucose reading, trend arrow and measurement time on a Mac or Windows PC. The Android app reads xDrip+ on the phone and shares the latest reading with each selected computer over [Tailscale](https://tailscale.com/docs/features/tsnet). The devices can be on different networks. The example above uses simulated data.
 
 **Keep xDrip+ alerts enabled.** This is a secondary display. Computer sleep, network outages and Android background restrictions can delay or prevent alerts. Verify readings on your primary device before acting.
 
@@ -28,8 +30,15 @@ The APK is signed with the project's own key. The Mac app is ad hoc signed and h
 1. **On your computer**, unpack the archive. Open GlucoPulse Link.app on macOS or GlucoPulse.exe on Windows. Keep PulseLink.exe alongside GlucoPulse.exe. Sign in to Tailscale. In **Settings**, find **This Mac** or **This PC**.
 2. **In xDrip+**, enable **xDrip Web Service** and disable **Open Web Service**. This closes direct Wi-Fi access for older clients. If you previously used the Termux bridge, stop it and disable its boot script.
 3. **On Android**, install the APK. Select **Check xDrip+**, then **Start setup**. Allow notifications and use **Sign in to Tailscale** with the same personal account. Return to the app.
-4. Type the address displayed by **This Mac** or **This PC** into the Android app. Tap **Pair computer**. Enter the resulting **Phone IP** in the desktop widget. Both addresses begin with 100 and belong to the embedded Tailscale clients.
+4. Type the address displayed by **This Mac** or **This PC** into the Android app. Tap **Add computer**. Enter the resulting **Phone IP** in the desktop widget. Both addresses begin with 100 and belong to the embedded Tailscale clients.
 5. Enter your own low and high thresholds in mmol/L. Choose **Save and connect**. Compare the reading and time with xDrip+, then use **Test** to check the desktop alert. Check that the next sensor update arrives over mobile data.
+
+### Computers and sharing
+
+- Repeat step 4 for each computer. The phone remembers verified IPs and the selection. Uncheck a computer to deny new requests without removing its address. An existing pairing from 1.5.1 is imported automatically.
+- By default, sharing and automatic startup stop after **20 minutes without a request** from any selected computer. Sleep or loss of connectivity can trigger this. Use **Start sharing** on Android to resume, or disable the timeout for continuous use. Local xDrip+ checks do not reset the timer.
+- The Mac menu bar shows the value and trend. The Windows tray shows the value with the trend in its tooltip. A dash means no current reading. Minimize the widget to keep monitoring. Click the indicator to restore it. Closing the widget quits the app.
+- Choose **Light theme** or leave it off for midnight. Set **Accent color** in desktop settings or below the Android source check. Android supports RGB sliders and hex codes.
 
 ### Language and refresh interval
 
@@ -48,11 +57,11 @@ The APK is signed with the project's own key. The Mac app is ad hoc signed and h
 
 The embedded Tailscale clients use their own identities. No separate Android VPN, Termux, router port forwarding or xDrip+ secret is required. INCY can remain the system VPN, although its rules may affect connectivity. Tailscale coordinates connections and can relay encrypted traffic. The Android bridge checks the Tailscale account, IP and stable node ID before returning only the latest value, timestamp and direction. Keep device keys and sign-in URLs private.
 
-If **Check xDrip+** fails, check the phone's local endpoint at `http://127.0.0.1:17580/sgv.json?count=1`. An empty array means no readings are available. If pairing fails, confirm that both nodes appear in the [Tailscale device list](https://login.tailscale.com/admin/machines) under the same account. Restricted networks must allow the widget to reach the phone on TCP 18761 **inside Tailscale**. Use **Change computer** to replace a pairing. Remove lost devices from Tailscale.
+If **Check xDrip+** fails, check the phone's local endpoint at `http://127.0.0.1:17580/sgv.json?count=1`. An empty array means no readings are available. If pairing fails, confirm that both nodes appear in the [Tailscale device list](https://login.tailscale.com/admin/machines) under the same account. Restricted networks must allow the widget to reach the phone on TCP 18761 **inside Tailscale**. Remove an old pairing with **×** before adding its replacement. Remove lost devices from Tailscale.
 
 ## Русский
 
-GlucoPulse Link показывает на Mac или ПК с Windows последнее значение глюкозы из xDrip+, стрелку тренда и время измерения. Приложение Android получает данные на телефоне и передаёт один замер привязанному компьютеру через Tailscale. Телефон и компьютер могут находиться в разных сетях. На иллюстрации выше показаны тестовые данные.
+GlucoPulse Link показывает на Mac или ПК с Windows последнее значение глюкозы из xDrip+, стрелку тренда и время измерения. Приложение Android получает данные на телефоне и передаёт последний замер выбранным компьютерам через Tailscale. Телефон и компьютер могут находиться в разных сетях. На иллюстрации выше показаны тестовые данные.
 
 **Оставьте тревоги xDrip+ включёнными.** Виджет служит дополнительным экраном. Спящий режим, потеря сети и ограничения фоновой работы Android могут задержать или прервать оповещения. Перед принятием решений сверяйте показания на основном устройстве.
 
@@ -67,8 +76,15 @@ APK подписан ключом проекта. У версии для Mac л�
 1. **На компьютере** распакуйте архив. Запустите GlucoPulse Link.app на Mac или GlucoPulse.exe на Windows. В Windows запускайте только **GlucoPulse.exe**. Оставьте PulseLink.exe в той же папке, виджет запустит его автоматически. Войдите в Tailscale. В **Настройки** найдите адрес **Этот Mac** или **Этот ПК**.
 2. **В xDrip+** включите **xDrip Web Service** и выключите **Open Web Service**. Старые клиенты с прямым доступом по Wi-Fi перестанут подключаться. Если использовали версию для Termux, остановите её и отключите её автозапуск.
 3. **На телефоне** установите APK. Нажмите **Проверить xDrip+**, затем **Начать настройку**. Разрешите уведомления. Через **Войти в Tailscale** войдите в тот же личный аккаунт и вернитесь в приложение.
-4. Введите на телефоне адрес **Этот Mac** или **Этот ПК** из виджета. Нажмите **Привязать компьютер**. Появившийся адрес **IP телефона** перенесите в виджет. Оба адреса начинаются со 100 и принадлежат встроенным клиентам Tailscale.
+4. Введите на телефоне адрес **Этот Mac** или **Этот ПК** из виджета. Нажмите **Добавить компьютер**. Появившийся адрес **IP телефона** перенесите в виджет. Оба адреса начинаются со 100 и принадлежат встроенным клиентам Tailscale.
 5. Введите свои нижний и верхний пороги в ммоль/л. Нажмите **Сохранить и подключить**. Сравните показание и время с xDrip+, проверьте оповещение кнопкой **Тест**. Переключите телефон на мобильный интернет и убедитесь, что пришёл следующий замер.
+
+### Компьютеры и передача
+
+- Повторите шаг 4 для каждого компьютера. Телефон запоминает проверенные IP и галочки. Снимите галочку, чтобы закрыть доступ для новых запросов и сохранить адрес. Привязка из 1.5.1 переносится автоматически.
+- По умолчанию через **20 минут без запросов** от выбранных компьютеров отключаются передача и её автозапуск. Это возможно при потере сети или переходе компьютера в сон. Для возобновления нажмите **Включить передачу** на телефоне. Если нужна непрерывная работа, отключите таймер. Локальная проверка xDrip+ таймер не сбрасывает.
+- В строке меню Mac видны значение и тренд. В трее Windows видно число, при наведении — тренд. Прочерк означает отсутствие актуального показания. Чтобы продолжить наблюдение, сверните виджет. Нажмите на индикатор, чтобы вернуть окно. Закрытие окна завершает приложение.
+- В настройках виджета или под проверкой источника на Android включите **Светлую тему** или оставьте тёмную Midnight. Выберите **Цвет акцента**. На Android доступны ползунки RGB и ввод HEX.
 
 ### Язык и интервал опроса
 
@@ -88,7 +104,7 @@ APK подписан ключом проекта. У версии для Mac л�
 
 Отдельный VPN Tailscale, Termux, проброс портов и секрет xDrip+ не требуются. INCY может оставаться системным VPN, но его правила могут влиять на подключение. Tailscale координирует соединения и при необходимости ретранслирует зашифрованный трафик. Телефон проверяет аккаунт, адрес и постоянный идентификатор узла. Компьютер получает только последнее значение, время и направление изменения. Не передавайте другим людям ключи устройств и ссылки входа.
 
-Если **Проверить xDrip+** не срабатывает, откройте на телефоне `http://127.0.0.1:17580/sgv.json?count=1`. Пустой список означает отсутствие показаний. При ошибке привязки проверьте оба узла в [панели Tailscale](https://login.tailscale.com/admin/machines). Если настроены ограничения доступа, разрешите подключение виджета к телефону на TCP 18761 **внутри Tailscale**. Для замены компьютера используйте **Сменить компьютер**. Удалите потерянные устройства в панели Tailscale.
+Если **Проверить xDrip+** не срабатывает, откройте на телефоне `http://127.0.0.1:17580/sgv.json?count=1`. Пустой список означает отсутствие показаний. При ошибке привязки проверьте оба узла в [панели Tailscale](https://login.tailscale.com/admin/machines). Если настроены ограничения доступа, разрешите подключение виджета к телефону на TCP 18761 **внутри Tailscale**. Удалите старую привязку кнопкой **×** и добавьте новую. Удалите потерянные устройства в панели Tailscale.
 
 ---
 

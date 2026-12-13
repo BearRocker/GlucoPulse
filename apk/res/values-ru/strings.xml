@@ -4,7 +4,6 @@
     <string name="stop">"Остановить"</string>
     <string name="connecting">"Подключение к Tailscale…"</string>
     <string name="checking">"Проверка компьютера…"</string>
-    <string name="missing">"Компьютер не найден"</string>
     <string name="failed">"Не удалось запустить модуль ARM64"</string>
     <string name="retry">"Нет связи. Повтор через 15 секунд"</string>
     <string name="sign_in">"Войти в Tailscale"</string>
@@ -15,12 +14,7 @@
     <string name="vpn">"Через Tailscale  ·  INCY можно оставить включённым"</string>
     <string name="browser">"Для входа нужен браузер"</string>
     <string name="computer_ip">"IP компьютера · 100.x.x.x"</string>
-    <string name="pair">"Привязать компьютер"</string>
-    <string name="change">"Сменить компьютер"</string>
-    <string name="change_prompt">"Сменить компьютер?"</string>
-    <string name="pause">"Передача приостановится до новой привязки."</string>
     <string name="cancel">"Отмена"</string>
-    <string name="proceed">"Продолжить"</string>
     <string name="setup">"Начать настройку"</string>
     <string name="source">"Источник   /   xDrip+"</string>
     <string name="check">"Проверить xDrip+"</string>
@@ -35,10 +29,24 @@
     <string name="stale">"Есть связь. Замеру уже 15 минут или больше."</string>
     <string name="received">"Время замера — "</string>
     <string name="phone_ip">"IP телефона   "</string>
-    <string name="paired">"Привязан компьютер  "</string>
-    <string name="enter_phone">"\nВведите IP телефона в виджете."</string>
     <string name="address_help">"Введите адрес «Этот Mac» или «Этот ПК» из GlucoPulse Link."</string>
     <string name="account_help">"Войдите в тот же аккаунт Tailscale, что и на компьютере."</string>
     <string name="setup_help">"Откройте GlucoPulse Link на компьютере. Войдите в один аккаунт на обоих устройствах."</string>
     <string name="language">"Язык"</string>
+    <string name="resume">"Включить передачу"</string>
+    <string name="resume_help">"Данные доступны только отмеченным компьютерам."</string>
+    <string name="enter_phone">"Укажите IP телефона в каждом выбранном виджете."</string>
+    <string name="pair">"Добавить компьютер"</string>
+    <string name="devices">"Компьютеры"</string>
+    <string name="remove">"Удалить компьютер?"</string>
+    <string name="delete">"Удалить"</string>
+    <string name="idle">"Отключать через 20 мин без запросов"</string>
+    <string name="stopped">"Отключено после 20 мин простоя"</string>
+    <string name="light">"Светлая тема"</string>
+    <string name="accent">"Цвет акцента"</string>
+    <string name="storage">"Ошибка списка. Остановите передачу и проверьте память."</string>
+    <string name="select">"Выберите компьютер или добавьте его IP из Tailscale."</string>
+    <string name="red">"Красный"</string>
+    <string name="green">"Зелёный"</string>
+    <string name="blue">"Синий"</string>
 </resources>

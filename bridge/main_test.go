@@ -2,17 +2,20 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"testing"
+	"time"
+
 	"tailscale.com/net/netns"
 	"tailscale.com/tsnet"
 	"tailscale.com/tstest/integration"
 	"tailscale.com/tstest/integration/testcontrol"
 	"tailscale.com/types/logger"
-	"testing"
-	"time"
 )
 
 func TestNetwork(t *testing.T) {
@@ -41,15 +44,37 @@ func TestNetwork(t *testing.T) {
 		t.Fatalf("missing peer, self=%v, peers=%d", st.Self.UserID, len(st.Peer))
 	}
 	lc, _ := phone.LocalClient()
-	var id string
-	for id == "" && ctx.Err() == nil {
+	second := &tsnet.Server{Dir: t.TempDir(), Hostname: "glucopulse-laptop", ControlURL: ctl.HTTPTestServer.URL, UserLogf: logger.Discard}
+	defer second.Close()
+	if _, err := second.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ip2, _ := second.TailscaleIPs()
+	var id, id2 string
+	for (id == "" || id2 == "") && ctx.Err() == nil {
 		state, _ := lc.Status(ctx)
 		id = peer(state, ip.String())
-		time.Sleep(time.Millisecond * 100)
+		id2 = peer(state, ip2.String())
+		time.Sleep(100 * time.Millisecond)
 	}
-	if id == "" {
-		t.Fatal("no pc")
+	if id == "" || id2 == "" || id == id2 {
+		t.Fatal("missing or duplicate peer")
 	}
+	file := t.TempDir() + "/devices.json"
+	selectComputers := func(first bool) {
+		t.Helper()
+		data, err := json.Marshal(map[string]map[string]any{
+			ip.String():  {"id": id, "enabled": first},
+			ip2.String(): {"id": id2, "enabled": true},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(file, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selectComputers(true)
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.RequestURI != path {
 			w.WriteHeader(404)
@@ -64,8 +89,7 @@ func TestNetwork(t *testing.T) {
 	}
 	defer l.Close()
 	allow := func(remote string) bool {
-		state, _ := lc.Status(ctx)
-		return remote == ip.String() && peer(state, remote) == id
+		return selected(file, remote, func(ip string) string { state, _ := lc.Status(ctx); return peer(state, ip) })
 	}
 	h := handler(allow, func() ([]byte, string) { return get(client(nil), fake.URL+path) })
 	go http.Serve(l, h)
@@ -80,11 +104,43 @@ func TestNetwork(t *testing.T) {
 		t.Fatal("unexpected route", err)
 	}
 	res.Body.Close()
+	other := client(second.Dial)
+	if _, status := get(other, url+path); status != "" {
+		t.Fatal("second computer", status)
+	}
+	selectComputers(false)
+	if _, status := get(c, url+path); status != "DENIED" {
+		t.Fatal("access not revoked", status)
+	}
+	if _, status := get(other, url+path); status != "" {
+		t.Fatal("second computer after revocation", status)
+	}
 	req := httptest.NewRequest("GET", path, nil)
 	req.RemoteAddr = netip.MustParseAddrPort("100.99.101.12:1000").String()
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if w.Code != 403 {
 		t.Fatal("unpaired peer admitted")
+	}
+}
+
+func TestSelection(t *testing.T) {
+	file := t.TempDir() + "/devices.json"
+	lookup := func(ip string) string { return "id" + ip }
+	for _, test := range []struct {
+		config string
+		a, b   bool
+	}{
+		{`{"a":{"id":"ida","enabled":true},"b":{"id":"idb","enabled":true}}`, true, true},
+		{`{"a":{"id":"ida","enabled":false},"b":{"id":"idb","enabled":true}}`, false, true},
+		{`{"a":{"id":"other","enabled":true}}`, false, false},
+		{"broken", false, false},
+	} {
+		if err := os.WriteFile(file, []byte(test.config), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if selected(file, "a", lookup) != test.a || selected(file, "b", lookup) != test.b {
+			t.Fatal(test.config)
+		}
 	}
 }
