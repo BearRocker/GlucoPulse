@@ -1,18 +1,22 @@
-# Unreleased · Windows
+# GlucoPulse Link 1.6.0
+
+Windows x64 binaries and source code for all platforms. / Готовая сборка Windows x64 и исходники всех платформ.
+
+## Windows
 
 - Виджет переведён на WPF и .NET 10. Для запуска нужен .NET 10 Desktop Runtime x64. Закройте старый виджет и запустите новый GlucoPulse.exe из отдельной папки. Настройки сохранятся.
 - PulseLink встроен в EXE. Щёлкните правой кнопкой по значку в трее, чтобы открыть параметры панели задач, посмотреть лицензии или выйти.
 - The widget now uses WPF and requires the .NET 10 Desktop Runtime x64. Close the old widget and launch the new GlucoPulse.exe from a separate folder. Existing settings are preserved.
 - GlucoPulse.exe includes PulseLink. Right-click the tray icon for taskbar settings, licenses or exit.
 
-# 1.6.0 preview 2
+## Tailscale and macOS
 
 - На Mac кнопки «Настройки» и «Назад» меняют экран с одного нажатия. Размер окна синхронизирован с активным экраном.
 - Встроенное подключение Tailscale можно отключить и возобновить с сохранёнными настройками. Тёмная тема стала графитовой.
 - macOS now switches between Settings and Back with one click and resizes the window after navigation.
 - Disconnect or resume the embedded Tailscale client without losing settings. The dark theme now uses neutral charcoal tones.
 
-# 1.6.0 preview
+## Devices and themes
 
 - Android сохраняет несколько компьютеров. Можно выбирать получателей и автоматически отключать передачу через 20 минут без запросов. После остановки нажмите «Включить передачу».
 - Показания доступны в строке меню macOS и трее Windows. Все три приложения поддерживают светлую тему, Midnight и выбор цвета акцента.
