@@ -11,15 +11,113 @@ import android.view.inputmethod.*;
 import android.widget.*;
 import java.net.*;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
+import android.text.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
-    private static final int BG=0xff101928,CARD=0xff1b293e,SOFT=0xffb5c5dd,MINT=0xff56e4bc,WHITE=0xfff3f6fc,ORANGE=0xffffbb7e;
+    private int BG=0xff18181b,CARD=0xff242427,SOFT=0xffc4c4ca,MINT=0xff56e4bc,WHITE=0xfffafafa,ORANGE=0xffffbb7e;
     private LinearLayout root;
-    private TextView status,address,detail,sensor;
+    private TextView status,address,detail,sensor,help;
     private EditText ip;
-    private Button start,login,pair,replace;
+    private Button start,login,pair;
+    private LinearLayout computers;
+    private int secondary=0xff35353a,ink,accent;
+    private SharedPreferences prefs;
+    private int revision=-1;
+    private boolean saved;
+    private int contrast(int color){
+        return Color.luminance(color)>.179?Color.BLACK:Color.WHITE;
+    }
+    private void style(Button button,boolean primary){
+        int fill=primary?accent:secondary;
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x337f8799),shape(fill,12),null));
+        button.setTextColor(primary?ink:WHITE);
+    }
+    private void chooseAccent(){
+        LinearLayout colors=new LinearLayout(this);
+        colors.setPadding(dp(24),dp(10),dp(24),0);
+        colors.setOrientation(LinearLayout.VERTICAL);
+        View sample=add(colors,new View(this),0,44);
+        EditText field=add(colors,new EditText(this),6,48);
+        field.setSingleLine();
+        field.setHint("#12ABCD");
+        SeekBar[] sliders=new SeekBar[3];
+        int[] labels={R.string.red,R.string.green,R.string.blue};
+        for(int i=0;i<3;i++){
+            label(colors,getString(labels[i]),14,WHITE,true,4);
+            SeekBar slider=sliders[i]=add(colors,new SeekBar(this),0,44);
+            slider.setContentDescription(getString(labels[i]));
+            slider.setMax(255);
+            slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onStartTrackingTouch(SeekBar s){}
+                public void onStopTrackingTouch(SeekBar s){}
+                public void onProgressChanged(SeekBar s,int progress,boolean user){
+                    if(user)field.setText(String.format("#%02X%02X%02X",
+                        sliders[0].getProgress(),sliders[1].getProgress(),sliders[2].getProgress()));
+                }
+            });
+        }
+        field.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(Editable s){
+                String hex=s.toString().trim();
+                if(!hex.matches("#?[a-fA-F0-9]{6}"))return;
+                int color=Color.parseColor(hex.startsWith("#")?hex:"#"+hex);
+                sample.setBackground(shape(color,10));
+                sliders[0].setProgress(Color.red(color));
+                sliders[1].setProgress(Color.green(color));
+                sliders[2].setProgress(Color.blue(color));
+            }
+        });
+        field.setText(String.format("#%06X",accent&0xffffff));field.selectAll();
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(R.string.accent)
+            .setView(colors).setNegativeButton(R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok,null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String hex=field.getText().toString().trim();
+            if(!hex.matches("#?[a-fA-F0-9]{6}")){field.setError("#12ABCD");return;}
+            prefs.edit().putInt("accent",Color.parseColor(hex.startsWith("#")?hex:"#"+hex)).apply();
+            dialog.dismiss();recreate();
+        });
+    }
+    private void change(String key,Boolean enabled){
+        try{
+            JSONObject list=Devices.load(this);
+            if(enabled==null)list.remove(key);
+            else list.getJSONObject(key).put("enabled",enabled);
+            Devices.save(this,list);
+            if(LinkService.running)command(LinkService.REFRESH,null);
+        }catch(Exception e){toast(getString(R.string.storage));}
+        drawDevices();
+    }
+    private void drawDevices(){
+        revision=Devices.revision;
+        computers.removeAllViews();
+        try{
+            JSONObject list=Devices.load(this);
+            saved=list.length()>0;
+            if(!saved)label(computers,getString(R.string.address_help),14,SOFT,false,8);
+            for(java.util.Iterator<String> it=list.keys();it.hasNext();){
+                String key=it.next();
+                LinearLayout row=add(computers,new LinearLayout(this),4,-1);
+                CheckBox box=new CheckBox(this);
+                box.setText(key);box.setTextSize(16);box.setTextColor(WHITE);
+                box.setTypeface(Typeface.MONOSPACE);
+                box.setButtonTintList(android.content.res.ColorStateList.valueOf(MINT));
+                box.setChecked(list.getJSONObject(key).getBoolean("enabled"));
+                box.setOnClickListener(v->change(key,box.isChecked()));
+                row.addView(box,new LinearLayout.LayoutParams(0,dp(48),1));
+                Button remove=button(row,"×",false,v->new AlertDialog.Builder(this)
+                    .setTitle(R.string.remove).setMessage(key).setNegativeButton(R.string.cancel,null)
+                    .setPositiveButton(R.string.delete,(d,w)->change(key,null)).show());
+                remove.setContentDescription(getString(R.string.delete)+" "+key);
+                remove.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));
+            }
+        }catch(Exception e){label(computers,getString(R.string.storage),15,ORANGE,false,8);}
+        previous="";
+    }
     private final Handler ui=new Handler(Looper.getMainLooper());
     private boolean testing;
     private String previous="";
@@ -38,12 +136,12 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout card(){
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(shape(CARD,20));l.setPadding(dp(18),dp(17),dp(18),dp(18));
-        return add(root,l,16,-1);
+        l.setBackground(shape(CARD,14));l.setPadding(dp(18),dp(17),dp(18),dp(18));
+        return add(root,l,12,-1);
     }
     private Button button(LinearLayout parent,String s,boolean primary,View.OnClickListener onClick){
         Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(15);
-        b.setBackground(shape(primary?MINT:0xff2b405b,13));b.setTextColor(primary?BG:WHITE);
+        style(b,primary);
         b.setOnClickListener(onClick);return add(parent,b,12,50);
     }
     @Override protected void attachBaseContext(Context base){
@@ -57,16 +155,27 @@ public final class MainActivity extends Activity {
                 String code=which==0?"ru":"en";
                 getSharedPreferences("link",0).edit().putString("language",code).apply();
                 if(!active.equals(code)){
-                    if(LinkService.running)command(LinkService.LANGUAGE,null);
+                    if(LinkService.running)command(LinkService.REFRESH,null);
                     recreate();
                 }
             }).show();
     }
     @Override public void onCreate(Bundle b){
+        prefs=getSharedPreferences("link",0);
+        boolean light=prefs.getBoolean("light",false);
+        if(light){
+            setTheme(android.R.style.Theme_Material_Light_NoActionBar);
+            BG=0xffeff3f7;CARD=Color.WHITE;SOFT=0xff485c70;WHITE=0xff152036;
+            secondary=0xffe6edf4;MINT=0xff006857;ORANGE=0xff9f4000;
+        }
         super.onCreate(b);
+        if(light)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        accent=prefs.getInt("accent",MINT);ink=contrast(accent);
+        double ratio=(Color.luminance(accent)+.05)/(Color.luminance(CARD)+.05);
+        if(ratio>=4.5||ratio<=1/4.5)MINT=accent;
         ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(BG);
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20),dp(24),dp(20),dp(26));scroll.addView(root);
+        root.setPadding(dp(16),dp(12),dp(16),dp(20));scroll.addView(root);
         scroll.setOnApplyWindowInsetsListener((v,in)->{
             v.setPadding(in.getSystemWindowInsetLeft(),in.getSystemWindowInsetTop(),in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom());
             return in;
@@ -74,14 +183,12 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
         LinearLayout row=add(root,new LinearLayout(this),0,-1);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand=label(row,"GLUCOPULSE   /   LINK",13,MINT,true,0);
-        brand.setLetterSpacing(.08f);
+        TextView brand=label(row,"GlucoPulse Link",16,MINT,true,0);
+        brand.setLetterSpacing(.01f);
         brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         Button languages=button(row,Language.current(this).equals("ru")?"Русский ▾":"English ▾",false,v->chooseLanguage());
         languages.setContentDescription(getString(R.string.language));
         languages.setLayoutParams(new LinearLayout.LayoutParams(dp(116),dp(48)));
-        label(root,getString(R.string.channel),26,WHITE,true,8);
-        label(root,getString(R.string.vpn),14,SOFT,false,5);
         LinearLayout net=card();
         status=label(net,"",18,WHITE,true,0);
         address=label(net,"",17,MINT,true,8);address.setTextIsSelectable(true);
@@ -93,16 +200,6 @@ public final class MainActivity extends Activity {
                 catch(ActivityNotFoundException e){toast(getString(R.string.browser));}
             }
         });
-        ip=new EditText(this);ip.setSingleLine(true);ip.setHint(getString(R.string.computer_ip));
-        ip.setHintTextColor(SOFT);ip.setTextColor(WHITE);ip.setTextSize(16);ip.setId(100);
-        ip.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        ip.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        ip.setOnEditorActionListener((v,a,event)->{if(a==EditorInfo.IME_ACTION_DONE){submit();return true;}return false;});
-        add(net,ip,10,52);
-        pair=button(net,getString(R.string.pair),true,v->submit());
-        replace=button(net,getString(R.string.change),false,v->new AlertDialog.Builder(this).setTitle(getString(R.string.change_prompt))
-            .setMessage(getString(R.string.pause)).setNegativeButton(getString(R.string.cancel),null)
-            .setPositiveButton(getString(R.string.proceed),(d,w)->{ip.setText("");command(LinkService.RESTART,null);}).show());
         start=button(net,getString(R.string.setup),true,v->{
             if(LinkService.running) command(LinkService.STOP,null);
             else{
@@ -111,11 +208,35 @@ public final class MainActivity extends Activity {
                 command(null,null);
             }
         });
+        Switch idle=add(net,new Switch(this),8,-1);
+        idle.setMinHeight(dp(48));idle.setText(R.string.idle);idle.setTextColor(WHITE);
+        idle.setChecked(prefs.getBoolean("autoStop",true));
+        idle.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("autoStop",checked).apply());
+        LinearLayout devices=card();
+        label(devices,getString(R.string.devices),18,WHITE,true,0);
+        computers=add(devices,new LinearLayout(this),4,-1);computers.setOrientation(LinearLayout.VERTICAL);
+        drawDevices();
+        ip=new EditText(this);ip.setSingleLine(true);ip.setHint(getString(R.string.computer_ip));
+        ip.setHintTextColor(SOFT);ip.setTextColor(WHITE);ip.setTextSize(16);ip.setId(100);
+        ip.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        ip.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        ip.setOnEditorActionListener((v,a,event)->{if(a==EditorInfo.IME_ACTION_DONE){submit();return true;}return false;});
+        add(devices,ip,10,52);
+        pair=button(devices,getString(R.string.pair),true,v->submit());
         LinearLayout source=card();
         label(source,getString(R.string.source),17,WHITE,true,0);
         sensor=label(source,"",14,SOFT,false,6);
         button(source,getString(R.string.check),false,v->testSensor());
-        label(root,getString(R.string.instructions),14,SOFT,false,18);
+        help=label(source,getString(R.string.instructions),14,SOFT,false,8);
+        help.setVisibility(View.GONE);
+        LinearLayout appearance=card();
+        Switch theme=add(appearance,new Switch(this),0,48);
+        theme.setText(R.string.light);theme.setTextColor(WHITE);
+        theme.setChecked(light);
+        theme.setOnCheckedChangeListener((v,checked)->{
+            prefs.edit().putBoolean("light",checked).apply();recreate();
+        });
+        button(appearance,getString(R.string.accent)+String.format("  #%06X",accent&0xffffff),true,v->chooseAccent());
         label(root,getString(R.string.background),13,SOFT,false,10);
         if(getSharedPreferences("link",0).getBoolean("enabled",false)&&!LinkService.running)command(null,null);
     }
@@ -124,11 +245,11 @@ public final class MainActivity extends Activity {
         String s=ip.getText().toString().trim();
         if(!LinkService.IP.matcher(s).matches()){ip.setError(getString(R.string.invalid_address));return;}
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(ip.getWindowToken(),0);
-        command(LinkService.PAIR,s);
+        if(LinkService.waiting)command(LinkService.PAIR,s);
     }
     private void command(String action,String value){
         boolean on=!LinkService.STOP.equals(action);
-        getSharedPreferences("link",0).edit().putBoolean("enabled",on).apply();
+        if(action==null||!on)prefs.edit().putBoolean("enabled",on).putBoolean("idle",false).apply();
         Intent i=new Intent(this,LinkService.class).setAction(action).putExtra("address",value);
         try{if(on)startForegroundService(i);else stopService(i);}
         catch(RuntimeException e){toast(getString(R.string.blocked));}
@@ -156,25 +277,27 @@ public final class MainActivity extends Activity {
                 }
             }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
             final String result=msg;
-            ui.post(()->{testing=false;sensor.setText(result);sensor.setTextColor(result.startsWith(getString(R.string.received))?MINT:ORANGE);});
+            ui.post(()->{testing=false;help.setVisibility(result.equals(getString(R.string.no_service))?View.VISIBLE:View.GONE);sensor.setText(result);sensor.setTextColor(result.startsWith(getString(R.string.received))?MINT:ORANGE);});
         },"xDrip check").start();
     }
     private final Runnable tick=new Runnable(){public void run(){
-        boolean on=LinkService.running,ready=!LinkService.computer.isEmpty(),wait=LinkService.waiting;
-        String current=LinkService.text+"|"+LinkService.phone+"|"+LinkService.computer+"|"+on+"|"+wait+"|"+LinkService.login.isEmpty();
+        if(revision!=Devices.revision){
+            if(LinkService.text==R.string.enabled)ip.setText("");
+            drawDevices();
+        }
+        boolean on=LinkService.running,ready=LinkService.text==R.string.enabled,wait=LinkService.waiting;
+        String current=LinkService.text+"|"+LinkService.phone+"|"+revision+"|"+on+"|"+wait+"|"+LinkService.login.isEmpty();
         ui.postDelayed(this,800);
         if(current.equals(previous))return;
         previous=current;
-        status.setText(LinkService.text);status.setTextColor(ready?MINT:WHITE);
+        status.setText(!on&&prefs.getBoolean("idle",false)?R.string.stopped:LinkService.text);status.setTextColor(ready?MINT:WHITE);
         address.setVisibility(LinkService.phone.isEmpty()?View.GONE:View.VISIBLE);
         address.setText(getString(R.string.phone_ip)+LinkService.phone);
-        detail.setText(ready?getString(R.string.paired)+LinkService.computer+getString(R.string.enter_phone):wait?
-            getString(R.string.address_help):on?
-            getString(R.string.account_help):getString(R.string.setup_help));
+        detail.setText(getString(ready?R.string.enter_phone:wait?R.string.select:on?R.string.account_help:saved?R.string.resume_help:R.string.setup_help));
         login.setVisibility(LinkService.login.isEmpty()?View.GONE:View.VISIBLE);
         ip.setVisibility(wait?View.VISIBLE:View.GONE);pair.setVisibility(wait?View.VISIBLE:View.GONE);
-        replace.setVisibility(ready?View.VISIBLE:View.GONE);
-        start.setText(on?getString(R.string.stop):getString(R.string.setup));start.setBackground(shape(on?0xff2b405b:MINT,13));start.setTextColor(on?WHITE:BG);
+        start.setText(on?R.string.stop:saved?R.string.resume:R.string.setup);
+        style(start,!on);
     }};
     @Override protected void onResume(){super.onResume();tick.run();testSensor();}
     @Override protected void onPause(){ui.removeCallbacks(tick);super.onPause();}

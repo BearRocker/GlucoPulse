@@ -98,50 +98,58 @@ func handler(allow func(string) bool, fetch func() ([]byte, string)) http.Handle
 		w.Write(data)
 	})
 }
-func serve(s *tsnet.Server, dir string, st *ipnstate.Status) error {
+
+// The app atomically replaces the selection. Never authorize by IP alone.
+func selected(cfg, ip string, identity func(string) string) bool {
+	var devices map[string]struct {
+		ID      string
+		Enabled bool
+	}
+	data, err := os.ReadFile(cfg)
+	if err != nil || json.Unmarshal(data, &devices) != nil {
+		return false
+	}
+	d := devices[ip]
+	return d.Enabled && d.ID != "" && identity(ip) == d.ID
+}
+func serve(s *tsnet.Server, dir string) error {
 	lc, err := s.LocalClient()
 	if err != nil {
 		return err
 	}
-	cfg := filepath.Join(dir, "desktop")
-	b, _ := os.ReadFile(cfg)
-	fields := strings.Fields(string(b))
-	if len(fields) != 2 || len(os.Args) > 1 && os.Args[1] == "pair" {
-		fmt.Println("Enter the Tailscale IP from the desktop widget settings and press Enter")
-		var ip string
-		if _, err := fmt.Scanln(&ip); err != nil {
-			return err
-		}
-		st, err = lc.Status(context.Background())
-		if err != nil {
-			return err
-		}
-		id := peer(st, ip)
-		if id == "" {
-			return fmt.Errorf("computer not found in this account. Check the address and restart")
-		}
-		if err = os.WriteFile(cfg, []byte(ip+" "+id), 0600); err != nil {
-			return err
-		}
-		fields = []string{ip, id}
-	}
-	check := func(ip string) bool {
-		if ip != fields[0] {
-			return false
-		}
+	cfg := filepath.Join(dir, "devices.json")
+	identity := func(ip string) string {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		current, err := lc.Status(ctx)
-		return err == nil && peer(current, ip) == fields[1]
+		if err != nil {
+			return ""
+		}
+		return peer(current, ip)
 	}
+	check := func(ip string) bool { return selected(cfg, ip, identity) }
 	l, err := s.Listen("tcp", ":"+port)
 	if err != nil {
 		return err
 	}
 	defer l.Close()
 	c := client(nil)
-	fmt.Println("Paired computer", fields[0])
-	h := handler(check, func() ([]byte, string) { return get(c, "http://127.0.0.1:17580"+path) })
+	fmt.Println("READY")
+	go func() {
+		sc := bufio.NewScanner(os.Stdin)
+		for sc.Scan() {
+			ip, ok := strings.CutPrefix(sc.Text(), "PAIR ")
+			if ok && validIP(ip) {
+				if id := identity(ip); id != "" {
+					fmt.Println("VERIFIED", ip, id)
+					continue
+				}
+			}
+			fmt.Println("UNKNOWN")
+		}
+		os.Exit(0)
+	}()
+	h := handler(check, func() ([]byte, string) { fmt.Println("REQUEST"); return get(c, "http://127.0.0.1:17580"+path) })
 	server := http.Server{Handler: h, ReadTimeout: 5 * time.Second, WriteTimeout: 16 * time.Second, MaxHeaderBytes: 4096}
 	return server.Serve(l)
 }
@@ -191,7 +199,7 @@ func run() error {
 			os.Exit(0)
 		}()
 	}
-	st, err := s.Up(context.Background())
+	_, err = s.Up(context.Background())
 	if err != nil {
 		return err
 	}
@@ -201,7 +209,7 @@ func run() error {
 	}
 	fmt.Println("IP", addr)
 	if phone {
-		return serve(s, dir, st)
+		return serve(s, dir)
 	}
 	lc, err := s.LocalClient()
 	if err != nil {

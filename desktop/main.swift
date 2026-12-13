@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 
@@ -30,9 +31,35 @@ func decode(_ data: Data, low: Double, high: Double, now: Date = Date()) throws 
                       detail:minutes < 0 ? "Measured at  "+DateFormatter.localizedString(from:time,dateStyle:.short,timeStyle:.short) : f.string(from:time)+"   •   \(Int(minutes)) min ago",
                       value:String(format:"%.1f",x)+" "+arrow,normal:x>low && x<high)
 }
-let mint = Color(red:0.34,green:0.89,blue:0.74)
-let bg = Color(red:0.082,green:0.118,blue:0.18)
 final class Model: ObservableObject {
+    @Published var light=UserDefaults.standard.bool(forKey:"light"){
+        didSet{UserDefaults.standard.set(light,forKey:"light");appearance()}
+    }
+    @Published var rgb=UserDefaults.standard.object(forKey:"accentRGB") as? Int {
+        didSet{UserDefaults.standard.set(rgb,forKey:"accentRGB");appearance()}
+    }
+    var bg:Color{light ? Color(red:0.95,green:0.965,blue:0.98):Color(red:0.094,green:0.094,blue:0.106)}
+    var accent:Color{
+        get{
+            let hex=rgb ?? (light ? 0x006857:0x56e4bc)
+            return Color(.sRGB,red:Double(hex>>16&255)/255,green:Double(hex>>8&255)/255,blue:Double(hex&255)/255)
+        }
+        set{
+            guard let c=NSColor(newValue).usingColorSpace(.sRGB) else{return}
+            rgb=Int(c.redComponent*255)<<16 | Int(c.greenComponent*255)<<8 | Int(c.blueComponent*255)
+        }
+    }
+    var luminance:Double{
+        func linear(_ n:CGFloat)->Double{n<=0.04045 ? n/12.92:pow((n+0.055)/1.055,2.4)}
+        guard let c=NSColor(accent).usingColorSpace(.sRGB) else{return 0}
+        return 0.2126*linear(c.redComponent)+0.7152*linear(c.greenComponent)+0.0722*linear(c.blueComponent)
+    }
+    var ink:Color{luminance>0.179 ? .black:.white}
+    var mint:Color{(light ? luminance<0.16:luminance>0.23) ? accent:.primary}
+    func appearance(){
+        window?.appearance=NSAppearance(named:light ? .aqua:.darkAqua)
+        if popup != nil {alert(alertTitle,alertBody,test:testVisible,sound:false)}
+    }
     static let intervals=[30,60,180,300]
     static let intervalNames=["30 seconds","1 minute","3 minutes","5 minutes"]
     static let russian:[String:String] = {
@@ -60,7 +87,7 @@ final class Model: ObservableObject {
     }() {
         didSet {
             UserDefaults.standard.set(seconds,forKey:"pollSeconds")
-            if target != nil {schedule();poll()}
+            if !paused && target != nil {schedule();poll()}
         }
     }
     func tr(_ key:String)->String{
@@ -80,6 +107,29 @@ final class Model: ObservableObject {
     }
     @Published var result = ResultView(name:"Connect your phone",detail:"")
     @Published var editing = true
+    @Published private(set) var paused=UserDefaults.standard.bool(forKey:"tailscalePaused")
+    func disconnect(){
+        paused=true
+        UserDefaults.standard.set(true,forKey:"tailscalePaused")
+        timer?.invalidate();ageTimer?.invalidate()
+        serial+=1;pending=false
+        // PulseLink exits on stdin EOF, including while Tailscale is signing in.
+        try? input?.close()
+        process=nil
+        input=nil
+        login=nil;localIP="";last="";error=""
+        network="Tailscale disconnected"
+        result=ResultView(name:network,detail:"")
+        dismiss()
+    }
+    func connect(){
+        paused=false
+        UserDefaults.standard.set(false,forKey:"tailscalePaused")
+        network="Connecting to Tailscale…"
+        result=ResultView(name:network,detail:"")
+        start()
+        if target != nil {schedule()}
+    }
     @Published var ip = UserDefaults.standard.string(forKey:"ip") ?? ""
     @Published var low = UserDefaults.standard.string(forKey:"low") ?? ""
     @Published var high = UserDefaults.standard.string(forKey:"high") ?? ""
@@ -145,14 +195,14 @@ final class Model: ObservableObject {
             }
             Text(tr(name)).font(.title2.bold()).frame(maxWidth:.infinity,alignment:.leading).overlay(DragArea())
             Text(tr(info)).lineLimit(2)
-        }.foregroundColor(.white).padding().frame(width:375,height:126,alignment:.leading).background(bg).preferredColorScheme(.dark))
+        }.foregroundColor(.primary).padding().frame(width:375,height:126,alignment:.leading).background(bg).environment(\.colorScheme,light ? .light:.dark))
         content.sizingOptions=[]
         panel.contentView=content
         if popup==nil {position(panel)}
         popup=panel
         panel.orderFrontRegardless()
     }
-    func apply(){
+    func apply(restoreOnly:Bool=false){
         let bytes = ip.components(separatedBy:".").compactMap{UInt8($0)}
         guard bytes.count==4,bytes.map({String($0)}).joined(separator:".")==ip,
               bytes[0]==100 && (64...127).contains(bytes[1]) else {
@@ -162,16 +212,17 @@ final class Model: ObservableObject {
         guard let l=number(low),let h=number(high),l>0,h>l,h<100,(l*10).rounded()==l*10,(h*10).rounded()==h*10 else {
             error="Use up to one decimal place. The high threshold must be greater than the low threshold.";return
         }
-        a=l;b=h
-        for (k,v) in ["ip":ip,"low":low,"high":high]{UserDefaults.standard.set(v,forKey:k)}
-        ageTimer?.invalidate();target=ip; pending=false;dismiss()
+        a=l;b=h;target=ip
         limits=String(format:"Thresholds   %.1f  –  %.1f   mmol/L",l,h)
+        if restoreOnly {return}
+        for (k,v) in ["ip":ip,"low":low,"high":high]{UserDefaults.standard.set(v,forKey:k)}
+        ageTimer?.invalidate();result=ResultView(name:"Refreshing…",detail:"Tailscale");pending=false;dismiss()
         last="";error="";editing=false
-        schedule()
+        if paused {connect()} else {schedule()}
         poll()
     }
     func start(){
-        guard process == nil else{return}
+        guard !paused,process == nil else{return}
         let p=Process(), reader=Pipe(), writer=Pipe()
         p.executableURL=Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("PulseLink")
         p.standardOutput=reader;p.standardInput=writer;p.standardError=FileHandle.nullDevice
@@ -200,16 +251,18 @@ final class Model: ObservableObject {
     }
     func receive(_ line:String){
         if line.hasPrefix("LOGIN "),let url=URL(string:String(line.dropFirst(6))),url.scheme=="https",url.host=="login.tailscale.com"{
-            login=url;network="Sign in to Tailscale";editing=true;return
+            login=url;network="Sign in to Tailscale";result=ResultView(name:network,detail:"");return
         }
         if line.hasPrefix("IP "){
             localIP=String(line.dropFirst(3));login=nil;network="This Mac  "+localIP
             if target != nil{poll()}
+            else{result=ResultView(name:"Connect your phone",detail:"")}
             return
         }
         guard pending,line.hasPrefix("\(serial) ") else{return}
         pending=false
         let body=String(line.dropFirst(String(serial).count+1))
+        ageTimer?.invalidate()
         if body.hasPrefix("DATA "){
             let data=Data(body.dropFirst(5).utf8)
             show((try? decode(data,low:a,high:b)) ?? ResultView(name:"Invalid data",detail:"Check xDrip+"))
@@ -229,16 +282,14 @@ final class Model: ObservableObject {
         }
     }
     func poll(){
-        guard let ip=target else{editing=true;return}
+        guard !paused,let ip=target else{return}
         guard !pending else{return}
         guard !localIP.isEmpty,let input=input else{
             result=ResultView(name:"Waiting for network",detail:network)
-            if login != nil {editing=true}
             return
         }
-        ageTimer?.invalidate()
         serial+=1;let id=serial;pending=true
-        result=ResultView(name:"Refreshing…",detail:"Tailscale")
+        if result.value=="—"{result=ResultView(name:"Refreshing…",detail:"Tailscale")}
         do{try input.write(contentsOf:Data("\(id) \(ip)\n".utf8))}
         catch{pending=false;show(ResultView(name:"Disconnected",detail:"Restart the widget"));return}
         DispatchQueue.main.asyncAfter(deadline:.now()+17){
@@ -249,6 +300,7 @@ final class Model: ObservableObject {
         }
     }
     func show(_ r:ResultView){
+        if r.value=="—"{ageTimer?.invalidate()}
         result=r
         if r.normal {
             if !testVisible {dismiss()}
@@ -271,68 +323,134 @@ struct DragArea:NSViewRepresentable {
     func makeNSView(context:Context)->Surface {Surface()}
     func updateNSView(_ view:Surface,context:Context){}
 }
+// AppKit accepts the first click even when another app has focus.
+struct PageButton:NSViewRepresentable {
+    final class Control:NSButton {
+        var navigate:(()->Void)?
+        override func acceptsFirstMouse(for event:NSEvent?)->Bool{true}
+        @objc func pressed(){navigate?()}
+    }
+    let title:String
+    let navigate:()->Void
+    func makeNSView(context:Context)->Control{
+        let button=Control()
+        button.bezelStyle = .rounded
+        button.target=button
+        button.action=#selector(Control.pressed)
+        return button
+    }
+    func updateNSView(_ button:Control,context:Context){
+        button.title=title
+        button.navigate=navigate
+    }
+}
 struct Widget:View {
     @ObservedObject var m:Model
     var body:some View {
         let r=m.result
-        let tint=r.normal ? mint : Color.orange
-        VStack(alignment:.leading,spacing:m.editing ? 8 : 12){
+        let tint=r.value=="—" ? Color.primary : r.normal ? m.mint : (m.light ? Color(red:0.65,green:0.25,blue:0):Color.orange)
+        VStack(alignment:.leading,spacing:m.editing ? 9 : 12){
             HStack{
-                Text("xDrip+  ·  Tailscale").bold().foregroundColor(mint).overlay(DragArea())
+                Text(m.editing ? m.tr("Settings"):"xDrip+").font(.headline).overlay(DragArea())
                 Spacer()
                 Toggle(m.tr("Always on top"),isOn:$m.pin)
+                PageButton(title:m.tr(m.editing ? "Back":"Settings")){
+                    m.editing.toggle()
+                }.frame(width:100,height:28)
             }
             if !m.editing {
                 VStack(alignment:.leading,spacing:12){
                 HStack(alignment:.lastTextBaseline){
-                    Text(r.value).font(.system(size:56,weight:.semibold,design:.rounded)).foregroundColor(tint)
+                    Text(r.value).font(.system(size:58,weight:.semibold,design:.rounded)).monospacedDigit().minimumScaleFactor(0.65).lineLimit(1).foregroundColor(tint)
                     Spacer()
                     Text(m.tr("mmol/L"))
                 }
                 Text(m.tr(r.name)).font(.title2.bold()).foregroundColor(tint)
-                Text(m.tr(r.detail)).foregroundColor(.secondary)
+                if !r.detail.isEmpty {Text(m.tr(r.detail)).foregroundColor(.secondary)}
                 Text(m.tr(m.limits)).foregroundColor(.secondary)
-                }.overlay(DragArea())
+                }.padding(16).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:15)).overlay(DragArea())
                 HStack{
-                    Button(m.tr("Refresh")){m.poll()}
-                    Button(m.tr("Test")){m.alert("Test alert","Checking sound and notifications",test:true)}
+                    if m.paused {
+                        Button(m.tr("Connect to Tailscale"),action:m.connect)
+                    } else if let url=m.login {
+                        Button(m.tr("Sign in")){NSWorkspace.shared.open(url)}
+                    } else {
+                        Button(m.tr("Refresh")){if m.target==nil {m.editing=true} else {m.poll()}}
+                    }
                     Spacer()
-                    Button(m.tr("Settings")){m.editing=true}
+                    Button(m.tr("Test")){m.alert("Test alert","Checking sound and notifications",test:true)}
                 }
             } else {
                 HStack {
-                    Picker(m.tr("Language"),selection:$m.language){
-                        Text("Русский").tag("ru")
-                        Text("English").tag("en")
-                    }.frame(width:185)
+                    Text(m.tr(m.network)).textSelection(.enabled).font(.callout).lineLimit(2)
                     Spacer()
-                    Button(m.tr("Back")){m.editing=false}
+                    if m.paused {
+                        Button(m.tr("Connect to Tailscale"),action:m.connect)
+                    } else if let url=m.login {
+                        Button(m.tr("Sign in")){NSWorkspace.shared.open(url)}
+                    } else {
+                        Button(m.tr("Disconnect from Tailscale"),action:m.disconnect)
+                    }
                 }
-                HStack{
-                    Text(m.tr(m.network)).textSelection(.enabled).font(.callout)
-                    Spacer()
-                    if let url=m.login{ Button(m.tr("Sign in")){NSWorkspace.shared.open(url)} }
+                Divider()
+                Picker(m.tr("Language"),selection:$m.language){
+                    Text("Русский").tag("ru")
+                    Text("English").tag("en")
                 }
                 Picker(m.tr("Refresh interval"),selection:$m.seconds){
                     ForEach(Model.intervals.indices,id: \.self){i in
                         Text(m.tr(Model.intervalNames[i])).tag(Model.intervals[i])
                     }
                 }
+                HStack{
+                    Toggle(m.tr("Light theme"),isOn:$m.light).toggleStyle(.switch)
+                    Spacer()
+                    ColorPicker(m.tr("Accent color"),selection:$m.accent,supportsOpacity:false)
+                }
+                Divider()
                 HStack{Text(m.tr("Phone IP"));TextField("100.x.x.x",text:$m.ip)}
                 HStack{
                     VStack(alignment:.leading){Text(m.tr("Low • mmol/L"));TextField(m.tr("Threshold"),text:$m.low)}
                     VStack(alignment:.leading){Text(m.tr("High • mmol/L"));TextField(m.tr("Threshold"),text:$m.high)}
                 }
-                Text(m.tr(m.error.isEmpty ? "Use the phone IP shown in the Android app. INCY can stay connected." : m.error)).font(.callout).foregroundColor(m.error.isEmpty ? .secondary : .orange).fixedSize(horizontal:false,vertical:true)
-                Button(action:m.apply){Text(m.tr("Save and connect")).frame(maxWidth:.infinity)}.buttonStyle(.borderedProminent).tint(.teal)
+                Text(m.tr(m.error.isEmpty ? "Use the phone IP shown in the Android app." : m.error)).font(.callout).foregroundColor(m.error.isEmpty ? .secondary : (m.light ? .red:.orange)).fixedSize(horizontal:false,vertical:true)
+                Button(action:{m.apply()}){Text(m.tr("Save and connect")).frame(maxWidth:.infinity).foregroundColor(m.ink).padding(.vertical,7).background(m.accent,in:RoundedRectangle(cornerRadius:8)).contentShape(Rectangle())}.buttonStyle(.plain)
                 Text(m.tr("Keep xDrip+ alerts enabled on your phone")).font(.caption)
             }
-        }.textFieldStyle(.roundedBorder).padding(16).frame(width:390,height:350).background(bg).preferredColorScheme(.dark)
+        }.textFieldStyle(.roundedBorder).padding(18).frame(width:400,height:m.editing ? 438:300).background(m.bg).environment(\.colorScheme,m.light ? .light:.dark)
     }
 }
 final class Delegate:NSObject,NSApplicationDelegate {
     let model=Model()
     var win:NSWindow!
+    var item:NSStatusItem!
+    var observers=Set<AnyCancellable>()
+    @objc func reveal(){
+        NSApp.unhide(nil)
+        win.deminiaturize(nil)
+        win.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
+    }
+    func setupStatus(){
+        item=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
+        item.button?.target=self
+        item.button?.action=#selector(reveal)
+        item.button?.font = .monospacedDigitSystemFont(ofSize:14,weight:.semibold)
+        model.$result.combineLatest(model.$language).receive(on:RunLoop.main).sink{[weak self] pair in
+            guard let self else{return}
+            let r=pair.0
+            self.item.button?.title=r.value
+            self.item.button?.toolTip="GlucoPulse · "+self.model.tr(r.name)+"  "+self.model.tr(r.detail)
+        }.store(in:&observers)
+        // @Published emits in willSet. Resizing synchronously renders the previous page.
+        model.$editing.removeDuplicates().receive(on:DispatchQueue.main).sink{[weak self] editing in
+            guard let w=self?.win,self?.model.editing==editing else{return}
+            var f=w.frame
+            let height=w.frameRect(forContentRect:NSRect(x:0,y:0,width:400,height:editing ? 438:300)).height
+            f.origin.y=f.maxY-height; f.size.height=height
+            w.setFrame(w.constrainFrameRect(f,to:w.screen),display:true)
+        }.store(in:&observers)
+    }
     func applicationDidFinishLaunching(_ notification:Notification){
         model.updateMenus={ [weak self] in self?.menus() }
         menus()
@@ -353,7 +471,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
     func setupWindow(){
         let host=NSHostingView(rootView:Widget(m:model))
         host.sizingOptions = []
-        win=NSWindow(contentRect:NSRect(x:0,y:0,width:390,height:350),
+        win=NSWindow(contentRect:NSRect(x:0,y:0,width:400,height:438),
                      styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
         win.isReleasedWhenClosed=false
         win.contentView=host
@@ -361,6 +479,8 @@ final class Delegate:NSObject,NSApplicationDelegate {
         win.isMovableByWindowBackground=true
         win.hidesOnDeactivate=false
         model.window=win
+        model.appearance()
+        setupStatus()
         model.restoreWindows()
         win.center()
         win.setFrameAutosaveName("GlucoPulseMain")
@@ -382,24 +502,48 @@ final class Delegate:NSObject,NSApplicationDelegate {
         }
         model.seconds=originalSeconds
         model.timer?.invalidate();model.target=nil
+        func navigation(_ view:NSView)->PageButton.Control?{
+            if let button=view as? PageButton.Control{return button}
+            for child in view.subviews {if let button=navigation(child){return button}}
+            return nil
+        }
+        let previousPause=UserDefaults.standard.bool(forKey:"tailscalePaused")
+        model.disconnect()
+        let restored=Model()
+        restored.ip="100.90.10.1";restored.low="4";restored.high="10"
+        restored.apply(restoreOnly:true)
+        restored.poll()
+        precondition(restored.target==restored.ip && restored.paused && restored.timer==nil && restored.process==nil)
+        UserDefaults.standard.set(previousPause,forKey:"tailscalePaused")
+        model.poll()
+        precondition(model.paused && model.process==nil && model.result.value=="—")
         var count=0
         Timer.scheduledTimer(withTimeInterval:0.12,repeats:true){timer in
-            precondition(self.win.contentView!.bounds.size == NSSize(width:390,height:350))
-            self.model.language=count%4<2 ? "ru":"en"
+            precondition(self.win.contentView!.bounds.size == NSSize(width:400,height:self.model.editing ? 438:300))
+            let button=navigation(self.win.contentView!)!
+            let before=self.model.editing
+            precondition(button.title==self.model.tr(before ? "Back":"Settings"))
+            button.performClick(nil)
+            precondition(self.model.editing != before)
+            if count%10==0 {self.model.language=count%20==0 ? "ru":"en"}
             precondition(Model().language==self.model.language)
-            self.model.editing.toggle()
+            if count%10==5 {self.model.light.toggle()}
             count+=1
             if count==41 {
                 timer.invalidate()
                 precondition(self.model.tr("Settings")=="Настройки")
                 self.model.language=original
                 self.model.editing=false
+                if CommandLine.arguments.contains("--navigation"){
+                    print("PASS 41 single clicks, frame, language, theme, disconnect")
+                    exit(0)
+                }
                 self.model.show(ResultView(name:"Low glucose",detail:"Sample reading",value:"3.5 →"))
                 self.win.level = .normal
                 self.model.restoreWindows()
                 precondition(self.win.level == (self.model.pin ? .floating : .normal))
                 DispatchQueue.main.asyncAfter(deadline:.now()+14){
-                    precondition(self.model.popup?.isVisible==true)
+                    precondition(self.model.popup?.isVisible==true && self.item.button?.title=="3.5 →")
                     self.model.dismiss()
                     self.model.show(ResultView(name:"Low glucose",detail:"Sample reading",value:"3.5 →"))
                     precondition(self.model.popup==nil)
@@ -414,8 +558,17 @@ final class Delegate:NSObject,NSApplicationDelegate {
         }
         #else
         signal(SIGPIPE,SIG_IGN)
-        model.start()
-        if !model.ip.isEmpty {model.apply()}
+        if model.paused {
+            model.disconnect()
+            model.editing=model.ip.isEmpty
+            if !model.ip.isEmpty {
+                // Restore validated preferences without starting the network.
+                model.apply(restoreOnly:true)
+            }
+        } else {
+            model.start()
+            if !model.ip.isEmpty {model.apply()}
+        }
         NSApp.activate(ignoringOtherApps:true)
         #endif
         NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows();self?.model.poll()}
@@ -431,6 +584,9 @@ for (sgv,age,name) in [(72,0,"Low glucose"),(180,0,"High glucose"),(108,900,"Sta
 print("PASS")
 #else
 let app=NSApplication.shared
+#if UITEST
+UserDefaults.standard.set(false,forKey:"tailscalePaused")
+#endif
 let delegate=Delegate()
 app.delegate=delegate
 app.setActivationPolicy(.regular)

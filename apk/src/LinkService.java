@@ -9,19 +9,37 @@ import java.util.concurrent.*;
 import java.util.regex.Pattern;
 
 public final class LinkService extends Service {
-    static final String STOP="stop", PAIR="pair", RESTART="restart";
+    static final String STOP="stop", PAIR="pair";
     static final String CHANNEL="link";
     static final Pattern IP=Pattern.compile("100\\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])(?:\\.(?:0|[1-9]\\d?|1\\d\\d|2[0-4]\\d|25[0-5])){2}");
     // Only the activity in this process sees the ephemeral sign-in URL.
-    static final String LANGUAGE="language";
+    static final String REFRESH="refresh";
     static volatile int text=R.string.off;
-    static volatile String login="", phone="", computer="";
+    static volatile String login="", phone="";
     static volatile boolean running, waiting;
     private static volatile java.lang.Process child;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile long generation;
-    private boolean pairMode;
+    private final Handler idle=new Handler(Looper.getMainLooper());
+    private long lastRequest;
+    private final Runnable timeout=new Runnable(){
+        public void run(){
+            SharedPreferences prefs=getSharedPreferences("link",0);
+            long silence=SystemClock.elapsedRealtime()-lastRequest;
+            if(prefs.getBoolean("autoStop",true) && silence>=20*60_000L){
+                prefs.edit().putBoolean("enabled",false).putBoolean("idle",true).apply();
+                stopSelf();
+            }else idle.postDelayed(this,15000);
+        }
+    };
+    private void refreshSelection(){
+        if(!waiting)return;
+        try{
+            org.json.JSONObject list=Devices.load(this);
+            text=Devices.active(list)?R.string.enabled:list.length()==0?R.string.enter_address:R.string.select;
+        }catch(Exception e){text=R.string.storage;}
+    }
     private NotificationManager nm;
 
     @Override public IBinder onBind(Intent i){return null;}
@@ -54,15 +72,16 @@ public final class LinkService extends Service {
             prefs.edit().putBoolean("enabled",false).apply();
             stopSelf();return START_NOT_STICKY;
         }
-        if(LANGUAGE.equals(action)&&running){
-            updateChannel();nm.notify(17,note());return START_STICKY;
+        if(REFRESH.equals(action)&&running){
+            refreshSelection();updateChannel();nm.notify(17,note());return START_STICKY;
         }
+        if(REFRESH.equals(action))return START_NOT_STICKY;
         if(!running){
             text=R.string.connecting;
             startForeground(17,note());running=true;
+            lastRequest=SystemClock.elapsedRealtime();
+            idle.postDelayed(timeout,15000);
             launch();
-        }else if(RESTART.equals(action)){
-            pairMode=true;launch();
         }
         if(PAIR.equals(action)&&waiting){
             final String address=intent.getStringExtra("address");
@@ -71,7 +90,7 @@ public final class LinkService extends Service {
                 java.lang.Process p=child;
                 if(p!=null)try{
                     OutputStream out=p.getOutputStream();
-                    out.write((address+"\n").getBytes(StandardCharsets.US_ASCII));out.flush();
+                    out.write(("PAIR "+address+"\n").getBytes(StandardCharsets.US_ASCII));out.flush();
                 }catch(IOException e){p.destroy();}
             }
         }
@@ -80,16 +99,15 @@ public final class LinkService extends Service {
     private void launch(){
         long n=++generation;
         ui.removeCallbacksAndMessages(null);
-        waiting=false;login="";computer="";phone="";
+        waiting=false;login="";phone="";
         state(R.string.connecting);
         java.lang.Process old=child;if(old!=null)old.destroy();
-        boolean fresh=pairMode;
-        worker.execute(()->runLink(n,fresh));
+
+        worker.execute(()->runLink(n));
     }
-    private void runLink(long n,boolean fresh){
+    private void runLink(long n){
         File executable=new File(getApplicationInfo().nativeLibraryDir,"libpulse.so");
         ProcessBuilder b=new ProcessBuilder(executable.getAbsolutePath());
-        if(fresh)b.command().add("pair");
         File home=getFilesDir();
         b.directory(home);b.redirectErrorStream(true);
         b.environment().put("HOME",home.getAbsolutePath());
@@ -111,10 +129,9 @@ public final class LinkService extends Service {
         final boolean broken=failed;
         ui.post(()->{
             if(n!=generation)return;
-            waiting=false;login="";computer="";
-            boolean bad=text==R.string.not_found;
-            if(!bad)state(broken?R.string.failed:R.string.retry);
-            ui.postDelayed(()->{if(generation==n)launch();},bad?3500:15000);
+            waiting=false;login="";
+            state(broken?R.string.failed:R.string.retry);
+            ui.postDelayed(()->{if(generation==n)launch();},15000);
         });
     }
     private void handle(String msg){
@@ -122,18 +139,27 @@ public final class LinkService extends Service {
             login=msg.substring(6);state(R.string.sign_in);
         }else if(msg.startsWith("IP ")&&IP.matcher(msg.substring(3)).matches()){
             login="";phone=msg.substring(3);state(R.string.checking_pair);
-        }else if(msg.startsWith("Enter the Tailscale IP")){
-            waiting=true;state(R.string.enter_address);
-        }else if(msg.startsWith("Paired computer ")){
-            computer=msg.substring(msg.lastIndexOf(' ')+1);
-            pairMode=false;waiting=false;state(R.string.enabled);
-        }else if(msg.contains("computer not found")){
+        }else if(msg.equals("READY")){
+            waiting=true;refreshSelection();state(text);
+        }else if(msg.equals("REQUEST")){
+            lastRequest=SystemClock.elapsedRealtime();
+        }else if(msg.startsWith("VERIFIED ")){
+            waiting=true;
+            try{
+                String[] parts=msg.split(" ");
+                org.json.JSONObject list=Devices.load(this);
+                list.put(parts[1],Devices.entry(parts[2]));
+                Devices.save(this,list);
+                state(R.string.enabled);
+            }catch(Exception e){state(R.string.storage);}
+        }else if(msg.equals("UNKNOWN")){
+            waiting=true;
             state(R.string.not_found);
         }
     }
     @Override public void onDestroy(){
-        generation++;running=false;waiting=false;
-        text=R.string.off;login="";phone="";computer="";
+        idle.removeCallbacks(timeout);generation++;running=false;waiting=false;
+        text=R.string.off;login="";phone="";
         ui.removeCallbacksAndMessages(null);
         java.lang.Process p=child;if(p!=null)p.destroy();
         worker.shutdownNow();stopForeground(STOP_FOREGROUND_REMOVE);
