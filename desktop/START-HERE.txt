@@ -1,13 +1,13 @@
-﻿GlucoPulse Link 1.6.0 preview  •  Windows 10/11 x64
+GlucoPulse Link 1.6.0 preview  •  Windows 10/11 x64  •  .NET 10 Desktop Runtime x64
 
 Русский
 1. Распакуйте весь архив в отдельную папку.
-2. Запустите GlucoPulse.exe. Оставьте PulseLink.exe рядом с ним — виджет запустит этот файл автоматически.
+2. Запустите GlucoPulse.exe. Перетащите значок из скрытых значков к часам.
 3. Откройте «Настройки» (Settings). Выберите язык, интервал опроса, тему и цвет акцента. Сверните окно для работы в трее.
-4. Для первого подключения следуйте инструкции в README.md. Если обновляете виджет, сначала закройте старый и замените оба EXE.
+4. Для первого подключения следуйте инструкции в README.md. Если обновляете виджет, сначала закройте старый и замените GlucoPulse.exe.
 
 English
 1. Extract the entire archive to a folder.
-2. Run GlucoPulse.exe. Keep PulseLink.exe in the same folder. The widget starts it automatically.
+2. Run GlucoPulse.exe. Drag the hidden tray icon next to the clock.
 3. Open Settings to choose language, refresh interval, theme and accent. Minimize the window to keep the tray indicator active.
-4. See README.md for first-time pairing. To update, close the old widget and replace both executables.
+4. See README.md for first-time pairing. To update, close the old widget and replace GlucoPulse.exe.

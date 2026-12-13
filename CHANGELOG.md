@@ -1,3 +1,10 @@
+# Unreleased · Windows
+
+- Виджет переведён на WPF и .NET 10. Для запуска нужен .NET 10 Desktop Runtime x64. Закройте старый виджет и запустите новый GlucoPulse.exe из отдельной папки. Настройки сохранятся.
+- PulseLink встроен в EXE. Щёлкните правой кнопкой по значку в трее, чтобы открыть параметры панели задач, посмотреть лицензии или выйти.
+- The widget now uses WPF and requires the .NET 10 Desktop Runtime x64. Close the old widget and launch the new GlucoPulse.exe from a separate folder. Existing settings are preserved.
+- GlucoPulse.exe includes PulseLink. Right-click the tray icon for taskbar settings, licenses or exit.
+
 # 1.6.0 preview 2
 
 - На Mac кнопки «Настройки» и «Назад» меняют экран с одного нажатия. Размер окна синхронизирован с активным экраном.

@@ -19,3 +19,6 @@ desktop/build
 *.state
 *.mobileprovision
 __pycache__/
+
+desktop/bin/
+desktop/obj/
