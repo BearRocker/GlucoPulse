@@ -1,8 +1,8 @@
 # GlucoPulse Link
 
-**1.6.0** · Windows x64 · Android and macOS binaries remain at [1.5.1](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.5.1). Features described below for those platforms require building from source. / Готовые сборки Android и macOS доступны в версии 1.5.1. Для новых функций на этих платформах нужна сборка из исходников.
+**1.6.0** · Android · macOS · Windows
 
-[English](#english) · [Русский](#русский) · [Downloads / Скачать](https://github.com/BearRocker/GlucoPulse/releases/latest)
+[English](#english) · [Русский](#русский) · [Downloads / Скачать](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.6.0)
 
 <p align="center"><img height="350" src="docs/widget.png" alt="GlucoPulse Link on macOS with a simulated glucose reading and sample thresholds">
 <img height="350" src="docs/android.png" alt="Android app checking the xDrip+ link with test data"></p>
@@ -13,17 +13,19 @@ GlucoPulse Link shows the latest xDrip+ glucose reading, trend arrow and measure
 
 **Keep xDrip+ alerts enabled.** This is a secondary display. Computer sleep, network outages and Android background restrictions can delay or prevent alerts. Verify readings on your primary device before acting.
 
-### Downloads
+### Downloads · 1.6.0
 
-Install the Android app and **one** desktop widget. All three apps support English and Russian. On first launch the interface follows the system language, falling back to English.
+Install the APK on your phone and the widget on each computer. You can switch between English and Russian in all three apps.
 
-| Platform | Release asset | Requirements |
+| Platform | Download | Requirements |
 | --- | --- | --- |
-| Android | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.5.1/GlucoPulse-Link.apk) | Android 8+, 64-bit ARM, [xDrip+](https://github.com/NightscoutFoundation/xDrip) |
-| macOS | [GlucoPulse-macOS.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.5.1/GlucoPulse-macOS.zip) | macOS 13+, Apple Silicon or Intel |
-| Windows | [GlucoPulse-Windows.zip](https://github.com/BearRocker/GlucoPulse/releases/latest/download/GlucoPulse-Windows.zip) | Windows 10/11 x64, .NET 10 Desktop Runtime x64 |
+| Android | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) | Android 8+, ARM64, [xDrip+](https://github.com/NightscoutFoundation/xDrip) |
+| macOS | [GlucoPulse-macOS.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) | macOS 13+, Apple Silicon or Intel |
+| Windows | [GlucoPulse-Windows.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) | Windows 10/11 x64, .NET 10 Desktop Runtime x64 |
 
-The APK is signed with the project's own key. The Mac app is ad hoc signed and has not been notarized. The Windows executable is unsigned. The operating system may warn about the publisher. [Windows SHA-256 checksum](https://github.com/BearRocker/GlucoPulse/releases/latest/download/SHA256SUMS.txt) is available.
+SHA-256 · [macOS + Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt)
+
+The APK is signed with the project's own key. The Mac app is ad hoc signed and has not been notarized. The Windows executable is unsigned. The operating system may warn about the publisher.
 
 ### Pair the devices
 
@@ -67,15 +69,23 @@ GlucoPulse Link показывает на Mac или ПК с Windows после�
 
 **Оставьте тревоги xDrip+ включёнными.** Виджет служит дополнительным экраном. Спящий режим, потеря сети и ограничения фоновой работы Android могут задержать или прервать оповещения. Перед принятием решений сверяйте показания на основном устройстве.
 
-### Что установить
+### Скачать версию 1.6.0
 
-Скачайте [APK для Android 8+ ARM64](https://github.com/BearRocker/GlucoPulse/releases/download/v1.5.1/GlucoPulse-Link.apk) и виджет для [macOS 13+ на Intel или Apple Silicon](https://github.com/BearRocker/GlucoPulse/releases/download/v1.5.1/GlucoPulse-macOS.zip) либо [Windows 10/11 x64 с .NET 10 Desktop Runtime x64](https://github.com/BearRocker/GlucoPulse/releases/latest/download/GlucoPulse-Windows.zip). На всех трёх платформах можно выбрать русский или английский. При первом запуске используется язык системы, для остальных языков — английский.
+Установите APK на телефон и виджет на каждый компьютер. Во всех трёх приложениях можно выбрать русский или английский язык.
 
-APK подписан ключом проекта. У версии для Mac локальная подпись без нотариального заверения Apple. Версия для Windows без подписи издателя. Система может показать предупреждение. Для проверки загрузок доступны [контрольные суммы SHA-256 для Windows](https://github.com/BearRocker/GlucoPulse/releases/latest/download/SHA256SUMS.txt).
+| Платформа | Скачать | Требования |
+| --- | --- | --- |
+| Android | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) | Android 8+, ARM64, [xDrip+](https://github.com/NightscoutFoundation/xDrip) |
+| macOS | [GlucoPulse-macOS.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) | macOS 13+, Apple Silicon или Intel |
+| Windows | [GlucoPulse-Windows.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) | Windows 10/11 x64, .NET 10 Desktop Runtime x64 |
+
+SHA-256 · [macOS + Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt)
+
+APK подписан ключом проекта. У версии для Mac локальная подпись без нотариального заверения Apple. Версия для Windows без подписи издателя. Система может показать предупреждение.
 
 ### Первое подключение
 
-1. **На компьютере** распакуйте архив. Запустите GlucoPulse Link.app на Mac или GlucoPulse.exe на Windows. В Windows запускайте только **GlucoPulse.exe**. PulseLink встроен в GlucoPulse.exe. Чтобы видеть показания рядом с часами, перетащите значок из меню скрытых значков в область уведомлений. По правому щелчку доступны параметры панели задач и лицензии. Войдите в Tailscale. В **Настройки** найдите адрес **Этот Mac** или **Этот ПК**.
+1. **На компьютере** распакуйте архив. Запустите GlucoPulse Link.app на Mac или GlucoPulse.exe на Windows. В Windows запускайте только **GlucoPulse.exe**. PulseLink встроен в GlucoPulse.exe. Чтобы видеть показания рядом с часами, перетащите значок из меню скрытых значков в область уведомлений. По правому щелчку доступны параметры панели задач и лицензии. Войдите в Tailscale. В разделе **Настройки** найдите адрес **Этот Mac** или **Этот ПК**.
 2. **В xDrip+** включите **xDrip Web Service** и выключите **Open Web Service**. Старые клиенты с прямым доступом по Wi-Fi перестанут подключаться. Если использовали версию для Termux, остановите её и отключите её автозапуск.
 3. **На телефоне** установите APK. Нажмите **Проверить xDrip+**, затем **Начать настройку**. Разрешите уведомления. Через **Войти в Tailscale** войдите в тот же личный аккаунт и вернитесь в приложение.
 4. Введите на телефоне адрес **Этот Mac** или **Этот ПК** из виджета. Нажмите **Добавить компьютер**. Появившийся адрес **IP телефона** перенесите в виджет. Оба адреса начинаются со 100 и принадлежат встроенным клиентам Tailscale.
