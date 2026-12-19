@@ -1,137 +1,357 @@
-# GlucoPulse Link
+# GlucoPulse Link 1.7.0 · Preview
 
-**1.7.0 preview** · macOS · Windows · Android
+[Русский](#русский) · [English](#english) · [Релизы / Releases](https://github.com/BearRocker/GlucoPulse/releases)
 
-[English](#english) · [Русский](#русский) · [Downloads / Скачать](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.6.0)
+**1.7.0 — предварительная версия.** На странице релизов пока опубликована 1.6.0. Для этой инструкции нужны сборки 1.7.0.
 
-<p align="center"><img height="350" src="docs/widget.png" alt="GlucoPulse Link on macOS with a simulated glucose reading and sample thresholds">
-<img height="350" src="docs/android.png" alt="Android app checking the xDrip+ link with test data"></p>
-
-## English
-
-### Network recovery · 1.7.0 preview
-
-After a network change, the apps reconnect automatically. Failed connections retry after 3, 5, 10 and then every 30 seconds. When offline, the desktop widget labels the last reading and hides it once it is 15 minutes old. The tray shows a dash.
-
-Tailscale can connect directly over your LAN or use a relay. Both paths are encrypted. **Prefer a network without VPN** is off by default. Android tries to use an available physical network for the embedded connection. On macOS, if the physical connection fails, the app retries over the system route, which may use your VPN. On Windows this preference covers system TCP connections only. VPN restrictions still apply.
-
-GlucoPulse Link shows the latest xDrip+ glucose reading, trend arrow and measurement time on a Mac or Windows PC. The Android app reads xDrip+ on the phone and shares the latest reading with each selected computer over [Tailscale](https://tailscale.com/docs/features/tsnet). The devices can be on different networks. The example above uses simulated data.
-
-**Keep xDrip+ alerts enabled.** This is a secondary display. Computer sleep, network outages and Android background restrictions can delay or prevent alerts. Verify readings on your primary device before acting.
-
-### Downloads · 1.6.0
-
-Install the APK on your phone and the widget on each computer. You can switch between English and Russian in all three apps.
-
-| Platform | Download | Requirements |
-| --- | --- | --- |
-| Android | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) | Android 8+, ARM64, [xDrip+](https://github.com/NightscoutFoundation/xDrip) |
-| macOS | [GlucoPulse-macOS.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) | macOS 13+, Apple Silicon or Intel |
-| Windows | [GlucoPulse-Windows.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) | Windows 10/11 x64, .NET 10 Desktop Runtime x64 |
-
-SHA-256 · [macOS + Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt)
-
-The APK is signed with the project's own key. The Mac app is ad hoc signed and has not been notarized. The Windows executable is unsigned. The operating system may warn about the publisher.
-
-### Pair the devices
-
-1. **On your computer**, unpack the archive. Open GlucoPulse Link.app on macOS or GlucoPulse.exe on Windows. GlucoPulse.exe includes PulseLink. Right-click the tray icon for taskbar settings and licenses. Drag the tray icon from the hidden icons menu to the area beside the clock to keep readings visible. Sign in to Tailscale. In **Settings**, find **This Mac** or **This PC**.
-2. **In xDrip+**, enable **xDrip Web Service** and disable **Open Web Service**. This closes direct Wi-Fi access for older clients. If you previously used the Termux bridge, stop it and disable its boot script.
-3. **On Android**, install the APK. Select **Check xDrip+**, then **Start setup**. Allow notifications and use **Sign in to Tailscale** with the same personal account. Return to the app.
-4. Type the address displayed by **This Mac** or **This PC** into the Android app. Tap **Add computer**. Enter the resulting **Phone IP** in the desktop widget. Both addresses begin with 100 and belong to the embedded Tailscale clients.
-5. Enter your own low and high thresholds in mmol/L. Choose **Save and connect**. Compare the reading and time with xDrip+, then use **Test** to check the desktop alert. Check that the next sensor update arrives over mobile data.
-
-### Computers and sharing
-
-- On the desktop, **Settings → Disconnect from Tailscale** stops this widget’s network client and polling, including after a restart. **Connect to Tailscale** resumes with saved settings. On Android, disconnecting stops sharing with all computers. Neither action removes the device from your account.
-
-- Repeat step 4 for each computer. The phone remembers verified IPs and the selection. Uncheck a computer to deny new requests without removing its address. An existing pairing from 1.5.1 is imported automatically.
-- By default, sharing and automatic startup stop after **20 minutes without a request** from any selected computer. The timer restarts after the phone recovers connectivity. A sleeping or disconnected computer still counts as idle if the phone stays online. Use **Start sharing** on Android to resume, or disable the timeout for continuous use. Local xDrip+ checks do not reset the timer.
-- **Desktop 1.7.0** shows the reading and trend in the Mac menu bar or Windows tray. Click for a compact view, select **Pin** to keep it visible and drag the reading to reposition it. **Open widget** returns to the full window. A dash means no current reading. Minimize to keep monitoring, close to quit.
-- Choose **Light theme** or leave it off for charcoal. Set **Accent color** in desktop settings or below the Android source check. Android supports RGB sliders and hex codes.
-
-### Language and refresh interval
-
-<img src="docs/settings-en.png" width="390" alt="Desktop language and refresh interval settings">
-
-- On Android, tap the current language at the top of the screen. On Mac and Windows, choose **Settings → Language**. Each device remembers its own selection.
-- In the desktop widget, **Settings → Refresh interval** offers **30 seconds** (default), **1 minute**, **3 minutes** or **5 minutes**. Changes are saved immediately. **Refresh** requests a reading on demand. A longer interval may delay an alert until the next successful poll. This setting does not affect the sensor or xDrip+.
-
-### Everyday use
-
-- Drag the widget by the reading or window background. **Always on top** keeps it above normal windows. On macOS, alerts remain visible until dismissed, replaced or cleared by a reading in range. Use **Dismiss** to close a test alert. On Windows, minimizing sends the widget to the tray.
-- Values are converted from mg/dL to mmol/L by dividing by 18 and rounding to one decimal place. Alerts include the threshold itself and repeat every 15 minutes while the same warning continues. Readings at least 15 minutes old are hidden. Future timestamps are displayed with the measurement date and time. Check both device clocks.
-- Android starts sharing after reboot once enabled. **Disconnect from Tailscale** disables sharing and automatic startup. In desktop 1.7.0, use **Settings → Launch at login**. **Opacity** adjusts the full and compact reading views from 30% to 100%.
-
-### Privacy and troubleshooting
-
-The embedded Tailscale clients use their own identities. No separate Android VPN, Termux, router port forwarding or xDrip+ secret is required. INCY can remain the system VPN, although its rules may affect connectivity. Tailscale coordinates connections and can relay encrypted traffic. The Android bridge checks the Tailscale account, IP and stable node ID before returning only the latest value, timestamp and direction. Keep device keys and sign-in URLs private.
-
-If **Check xDrip+** fails, check the phone's local endpoint at `http://127.0.0.1:17580/sgv.json?count=1`. An empty array means no readings are available. If pairing fails, confirm that both nodes appear in the [Tailscale device list](https://login.tailscale.com/admin/machines) under the same account. Restricted networks must allow the widget to reach the phone on TCP 18761 **inside Tailscale**. Remove an old pairing with **×** before adding its replacement. Remove lost devices from Tailscale.
+**1.7.0 is a preview.** The published release is still 1.6.0. This guide describes the 1.7.0 builds.
 
 ## Русский
 
-### Восстановление связи · предварительная версия 1.7.0
+GlucoPulse Link показывает на компьютере последнее измерение глюкозы из xDrip+, время замера и стрелку тренда, если она есть. Показание видно и без большого окна — рядом с часами Windows или в верхней строке меню Mac. При выходе за заданные пороги виджет предупреждает вас.
 
-После смены сети приложения переподключаются автоматически. При неудаче они повторяют попытку через 3, 5, 10 и далее каждые 30 секунд. При потере связи виджет помечает последнее показание и скрывает его через 15 минут с момента измерения. В трее появляется прочерк.
+> **Оставьте оповещения xDrip+ включёнными.** Виджет служит дополнительным экраном. Во время сна компьютера, при сбое сети или остановке приложения уведомление может задержаться или не прийти. Сверяйте значение и время с основным устройством.
 
-Tailscale может подключаться напрямую по локальной сети или через ретранслятор. Оба пути зашифрованы. Опция **Предпочитать сеть без VPN** по умолчанию выключена. На Android она позволяет встроенному клиенту выбрать доступную физическую сеть. На macOS при сбое связи через физический интерфейс приложение повторяет попытку по системному маршруту, который может проходить через VPN. На Windows выбор касается только системных TCP-соединений. Ограничения VPN сохраняются.
+[Установка](#ru-install) · [Первое подключение](#ru-pair) · [Проверка](#ru-check) · [Виджет](#ru-widget) · [Автоотключение](#ru-idle) · [VPN](#ru-vpn) · [Если не работает](#ru-help) · [Обновление](#ru-update)
 
-GlucoPulse Link показывает на Mac или ПК с Windows последнее значение глюкозы из xDrip+, стрелку тренда и время измерения. Приложение Android получает данные на телефоне и передаёт последний замер выбранным компьютерам через Tailscale. Телефон и компьютер могут находиться в разных сетях. На иллюстрации выше показаны тестовые данные.
+**Как всё связано.** Сенсор передаёт данные в xDrip+ на телефоне. GlucoPulse на том же телефоне читает последний замер. Компьютер сам запрашивает его через Tailscale — сервис, который создаёт зашифрованное соединение между вашими устройствами. Телефон и компьютер могут находиться в разных сетях. Для первого входа обоим нужен интернет.
 
-**Оставьте тревоги xDrip+ включёнными.** Виджет служит дополнительным экраном. Спящий режим, потеря сети и ограничения фоновой работы Android могут задержать или прервать оповещения. Перед принятием решений сверяйте показания на основном устройстве.
+<a name="ru-install"></a>
 
-### Скачать версию 1.6.0
+### 1. Что скачать и как установить
 
-Установите APK на телефон и виджет на каждый компьютер. Во всех трёх приложениях можно выбрать русский или английский язык.
+Нужны приложение для Android и **один** виджет для вашего компьютера. Если виджетов несколько, установите подходящий на каждый компьютер.
 
-| Платформа | Скачать | Требования |
+| Устройство | Файл 1.7.0 | Что требуется |
 | --- | --- | --- |
-| Android | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) | Android 8+, ARM64, [xDrip+](https://github.com/NightscoutFoundation/xDrip) |
-| macOS | [GlucoPulse-macOS.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) | macOS 13+, Apple Silicon или Intel |
-| Windows | [GlucoPulse-Windows.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) | Windows 10/11 x64, .NET 10 Desktop Runtime x64 |
+| Телефон | `GlucoPulse-Link.apk` | Android 8 или новее, 64-битная система ARM64, работающий [xDrip+](https://github.com/NightscoutFoundation/xDrip) |
+| ПК | `GlucoPulse-Windows.zip` | Windows 10 или 11 x64, .NET 10 Desktop Runtime x64 |
+| Mac | `GlucoPulse-macOS.zip` | macOS 13 или новее, Intel или Apple Silicon |
 
-SHA-256 · [macOS + Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt)
+Если у вас уже есть файлы 1.7.0, переходите к установке. На [странице релизов](https://github.com/BearRocker/GlucoPulse/releases) проверьте номер версии **над** списком **Assets** (файлы выпуска). Названия файлов у разных версий совпадают. Если выпуска 1.7.0 ещё нет, готовые файлы этой версии оттуда скачать пока нельзя. В **Source code** и **Code → Download ZIP** лежат исходники. [Инструкция по сборке](BUILD.md) предназначена для разработчиков.
 
-APK подписан ключом проекта. У версии для Mac локальная подпись без нотариального заверения Apple. Версия для Windows без подписи издателя. Система может показать предупреждение.
+<details>
+<summary>Скачать предыдущую версию 1.6.0</summary>
 
-### Первое подключение
+[Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) · [macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) · [Контрольные суммы Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt) · [Контрольные суммы Android и macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt)
 
-1. **На компьютере** распакуйте архив. Запустите GlucoPulse Link.app на Mac или GlucoPulse.exe на Windows. В Windows запускайте только **GlucoPulse.exe**. PulseLink встроен в GlucoPulse.exe. Чтобы видеть показания рядом с часами, перетащите значок из меню скрытых значков в область уведомлений. По правому щелчку доступны параметры панели задач и лицензии. Войдите в Tailscale. В разделе **Настройки** найдите адрес **Этот Mac** или **Этот ПК**.
-2. **В xDrip+** включите **xDrip Web Service** и выключите **Open Web Service**. Старые клиенты с прямым доступом по Wi-Fi перестанут подключаться. Если использовали версию для Termux, остановите её и отключите её автозапуск.
-3. **На телефоне** установите APK. Нажмите **Проверить xDrip+**, затем **Начать настройку**. Разрешите уведомления. Через **Войти в Tailscale** войдите в тот же личный аккаунт и вернитесь в приложение.
-4. Введите на телефоне адрес **Этот Mac** или **Этот ПК** из виджета. Нажмите **Добавить компьютер**. Появившийся адрес **IP телефона** перенесите в виджет. Оба адреса начинаются со 100 и принадлежат встроенным клиентам Tailscale.
-5. Введите свои нижний и верхний пороги в ммоль/л. Нажмите **Сохранить и подключить**. Сравните показание и время с xDrip+, проверьте оповещение кнопкой **Тест**. Переключите телефон на мобильный интернет и убедитесь, что пришёл следующий замер.
+В 1.6.0 нет описанных ниже изменений мини-окна, восстановления сети и таймера Android.
 
-### Компьютеры и передача
+</details>
 
-- На компьютере выберите **Настройки → Отключиться от Tailscale**. Виджет остановит свой сетевой модуль и опрос до ручного подключения, даже после перезапуска. Для возврата нажмите **Подключить Tailscale**. На телефоне отключение останавливает передачу всем компьютерам. Привязка устройств к аккаунту сохраняется.
+#### На телефоне
 
-- Повторите шаг 4 для каждого компьютера. Телефон запоминает проверенные IP и галочки. Снимите галочку, чтобы закрыть доступ для новых запросов и сохранить адрес. Привязка из 1.5.1 переносится автоматически.
-- По умолчанию через **20 минут без запросов** от выбранных компьютеров отключаются передача и её автозапуск. После восстановления связи на телефоне отсчёт начинается заново. Если телефон в сети, а компьютер спит или отключён, время простоя учитывается. Для возобновления нажмите **Включить передачу** на телефоне. Если нужна непрерывная работа, отключите таймер. Локальная проверка xDrip+ таймер не сбрасывает.
-- **Виджет 1.7.0** показывает значение и тренд в строке меню Mac и трее Windows. Нажмите на индикатор, чтобы открыть мини-окно. Выберите **Закрепить** и перетащите окно за показание. Кнопка **Открыть виджет** возвращает полное окно. Прочерк означает отсутствие актуальных данных. Для продолжения наблюдения сверните виджет. Закрытие основного окна завершает приложение.
-- В настройках виджета или под проверкой источника на Android включите **Светлую тему** или оставьте тёмную графитовую тему. Выберите **Цвет акцента**. На Android доступны ползунки RGB и ввод HEX.
+1. Убедитесь, что в xDrip+ уже появляются новые замеры. Подключать сенсор к GlucoPulse отдельно не нужно.
+2. В xDrip+ откройте **Настройки → Настройки взаимодействия с приложениями** (Inter-app settings). Названия в переводах отличаются. Найдите [настройки веб-сервиса](https://psonnera.github.io/xdrip_docs/use/interapp.html).
+3. Включите **xDrip Web Service**. Оставьте **Open Web Service** выключенным. Первый переключатель разрешает доступ на самом телефоне, второй открывает доступ из сети. Старые программы, которые обращались к xDrip+ напрямую по Wi-Fi, после этого могут потерять связь.
+4. Откройте скачанный APK в «Загрузках». Если Android запросит разрешение на установку из этого источника, выдайте его только доверенному браузеру или файловому менеджеру. Вернитесь к файлу, нажмите **Установить**. После установки разрешение можно отозвать. APK подписан ключом проекта.
+5. Откройте GlucoPulse Link. Чтобы сменить язык, нажмите название языка вверху. Нажмите **Проверить xDrip+**. Должно появиться время свежего замера. Если его нет, сначала проверьте [источник данных](#ru-help). Эта кнопка работает до входа в Tailscale.
 
-### Язык и интервал опроса
+#### На Windows
 
-<img src="docs/settings-ru.png" width="390" alt="Выбор языка и интервала на компьютере">
-<img src="docs/android-ru.png" height="350" alt="Выбор языка на Android">
+1. На [странице Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) найдите **.NET Desktop Runtime 10.0.x**. В строке **Windows** выберите установщик **x64**. Запустите его и завершите установку. Если эта среда уже установлена, пропустите шаг.
+2. Щёлкните правой кнопкой по ZIP → **Извлечь всё**. Выберите постоянную папку, например «Документы → GlucoPulse».
+3. Откройте распакованную папку и дважды нажмите **`GlucoPulse.exe`**. Если расширения скрыты, это файл «GlucoPulse» типа «Приложение». Сетевой модуль PulseLink уже встроен. EXE без цифровой подписи издателя. При предупреждении проверьте источник файла, не отключайте защиту Windows.
 
-- На Android нажмите название языка вверху экрана. На компьютере откройте **Настройки → Язык**. Выбор сохраняется отдельно на каждом устройстве.
-- В виджете откройте **Настройки → Интервал опроса**. Доступны **30 секунд** (по умолчанию), **1 минута**, **3 минуты** и **5 минут**. Выбор сохраняется сразу. Для внеочередного запроса нажмите **Обновить**. Чем длиннее интервал, тем позже виджет может показать предупреждение. Настройка не меняет частоту замеров сенсора или работу xDrip+.
+#### На Mac
 
-### Повседневная работа
+1. Дважды нажмите ZIP в Finder. Перенесите **GlucoPulse Link.app** в «Программы» и откройте оттуда. Finder может скрывать окончание `.app`.
+2. У приложения локальная подпись, оно не прошло нотариальную проверку Apple. Если macOS не может подтвердить разработчика, проверьте источник файла. Для доверенной копии после первой попытки запуска откройте **Системные настройки → Конфиденциальность и безопасность** и воспользуйтесь кнопкой открытия рядом с названием приложения, если она доступна. [Инструкция Apple](https://support.apple.com/ru-ru/102445). При предупреждении о вредоносном ПО остановитесь.
+3. Оставьте виджет открытым. На Mac и Windows язык выбирается в **Settings → Language → Русский**.
 
-- Перетаскивайте виджет за область показаний или фон окна. **Поверх окон** закрепляет его поверх обычных окон. На Mac предупреждение остаётся до нажатия **Закрыть**, смены предупреждения или возврата показания в заданный диапазон. Тестовое сообщение закрывается кнопкой **Закрыть**. На Windows виджет сворачивается в трей.
-- Значение в мг/дл делится на 18 и округляется до десятых. Сигнал срабатывает на границе и за пределами порогов. Повтор при том же состоянии происходит через 15 минут. Замеры возрастом от 15 минут скрываются. При опережающем времени отображаются дата и время измерения. Проверяйте часы обоих устройств.
-- После включения передачи Android запускает службу при перезагрузке. **Отключиться от Tailscale** отключает передачу и автозапуск. В виджете 1.7.0 доступны **Настройки → Запускать при входе** и **Непрозрачность** от 30 до 100% для обоих режимов просмотра.
+<a name="ru-pair"></a>
 
-### Конфиденциальность и диагностика
+### 2. Как связать телефон и компьютер
 
-Отдельный VPN Tailscale, Termux, проброс портов и секрет xDrip+ не требуются. INCY может оставаться системным VPN, но его правила могут влиять на подключение. Tailscale координирует соединения и при необходимости ретранслирует зашифрованный трафик. Телефон проверяет аккаунт, адрес и постоянный идентификатор узла. Компьютер получает только последнее значение, время и направление изменения. Не передавайте другим людям ключи устройств и ссылки входа.
+**Используйте один и тот же личный аккаунт Tailscale на обоих устройствах.** Вход откроется в браузере. Если аккаунта ещё нет, создайте его при первом входе. Участия в одной общей сети под разными аккаунтами недостаточно. Отдельно устанавливать Tailscale, Termux или второй системный VPN не требуется.
 
-Если **Проверить xDrip+** не срабатывает, откройте на телефоне `http://127.0.0.1:17580/sgv.json?count=1`. Пустой список означает отсутствие показаний. При ошибке привязки проверьте оба узла в [панели Tailscale](https://login.tailscale.com/admin/machines). Если настроены ограничения доступа, разрешите подключение виджета к телефону на TCP 18761 **внутри Tailscale**. Удалите старую привязку кнопкой **×** и добавьте новую. Удалите потерянные устройства в панели Tailscale.
+| Где посмотреть адрес в GlucoPulse | Пример | Куда ввести |
+| --- | --- | --- |
+| Компьютер → Настройки → **Этот ПК** или **Этот Mac** | `100.90.10.8` | На телефоне в поле **IP компьютера** |
+| Телефон → **IP телефона** | `100.85.20.4` | На компьютере в поле **IP телефона** |
+
+Адреса в таблице вымышлены. **IP — это адрес устройства.** Перепишите свои четыре числа с точками, без пробелов, `http://` и номера порта. Используйте адреса из GlucoPulse, даже если у вас уже установлен Tailscale. Адрес домашнего Wi-Fi вида `192.168.…` и адрес `127.0.0.1` для привязки не подходят.
+
+1. **На компьютере** откройте **Настройки**. Нажмите **Войти** или **Войти в Tailscale**. Если видите **Подключить Tailscale**, сначала нажмите эту кнопку. Завершите вход в браузере и вернитесь к виджету. Дождитесь адреса **Этот ПК** или **Этот Mac**. Если адрес уже виден, вход выполнен.
+2. **На телефоне** нажмите **Начать настройку**. Если есть сохранённые компьютеры, кнопка называется **Включить передачу**. Разрешите уведомления, чтобы видеть состояние фоновой службы. Если видите **Отключиться от Tailscale**, служба уже запущена.
+3. Нажмите **Войти в Tailscale**, если кнопка появилась. Проверьте аккаунт в браузере, подтвердите подключение и вернитесь в GlucoPulse. Дождитесь поля **IP компьютера**.
+4. Введите на телефоне адрес **компьютера** из шага 1. Нажмите **Добавить компьютер**. Дождитесь сообщения **Доступ для компьютера включён**. Проверьте галочку у его адреса.
+5. **На компьютере** введите адрес **телефона** из GlucoPulse. В полях **Нижний** и **Верхний** укажите свои пороги оповещений в ммоль/л. Значения должны быть больше 0 и меньше 100, верхнее больше нижнего. Допускается одна цифра после запятой. Не переносите числа в мг/дл без перевода единиц.
+6. Нажмите **Сохранить и подключить**. Кнопка **Назад** только возвращает к предыдущему экрану. Дождитесь значения и времени замера.
+
+<details>
+<summary>Примеры экранов телефона и настроек компьютера</summary>
+
+<img src="docs/android-ru.png" height="410" alt="Пример экрана GlucoPulse на Android">
+<img src="docs/settings-ru.png" height="410" alt="Настройки виджета на русском языке">
+
+На иллюстрациях показан пример интерфейса. В 1.7.0 есть дополнительные переключатели. Используйте свои адреса и пороги.
+
+</details>
+
+<a name="ru-check"></a>
+
+### 3. Как убедиться, что всё работает
+
+1. Нажмите **Обновить** на компьютере. На телефоне строка **Последний запрос … с назад** должна показать недавний запрос. Это подтверждает обращение одного из разрешённых компьютеров. При нескольких виджетах проверьте каждый отдельно.
+2. Сравните **время измерения** и значение с xDrip+. Виджет делит мг/дл на 18 и округляет до одного знака. Повторный запрос может показать то же число, пока сенсор не передал новый замер.
+3. Нажмите **Тест** на компьютере. Убедитесь, что видите сообщение и слышите звук. На Mac нажмите **Закрыть** в тестовом оповещении. Тест проверяет только местное оповещение, поэтому важны и первые два шага.
+4. Если планируете пользоваться виджетом вне дома, оставьте компьютер в интернете, переключите телефон с Wi-Fi на мобильные данные и повторите проверку. После смены сети дайте приложению время переподключиться.
+
+<a name="ru-widget"></a>
+
+### 4. Виджет и уведомления
+
+**Показание видно и в пределах диапазона.** Всплывающее предупреждение появляется отдельно. Оно может сообщить о низком или высоком значении, пропаже связи, отсутствии или устаревании данных. Прочитайте заголовок сообщения.
+
+| Задача | Что сделать |
+| --- | --- |
+| Видеть значение рядом с часами | На Windows нажмите стрелку скрытых значков и перетащите GlucoPulse к часам. Правый щелчок по значку открывает меню с параметрами панели задач. На Mac ищите значение в верхней строке меню. |
+| Оставить маленькое окно | Нажмите на индикатор, выберите **Закрепить**, перетащите окно за показание. Кнопка **Открыть виджет** возвращает полный вид. |
+| Оставить большой виджет поверх других окон | Включите **Поверх окон**. Перемещайте виджет за область показания или свободный фон. |
+| Продолжать получать замеры | **Сверните** основное окно. На Windows оно скроется в трей. Закрытие основного окна завершает работу. Во сне компьютер не запрашивает данные. |
+| Запускать виджет автоматически | В **Настройках** включите **Запускать при входе**. На Mac при необходимости подтвердите разрешение в объектах входа. Приложение запускается после входа пользователя в систему. |
+| Изменить частоту | **Настройки → Интервал опроса**. Выберите 30 секунд (по умолчанию), 1, 3 или 5 минут. Выбор сохраняется сразу. **Обновить** запрашивает данные вручную. |
+| Настроить внешний вид | **Светлая тема** переключает светлый и тёмно-серый фон. **Цвет акцента** задаётся отдельно на каждом устройстве. На Android доступны ползунки RGB и код цвета. На компьютере **Непрозрачность** меняется от 30 до 100% для полного и компактного вида. |
+
+- Интервал опроса влияет на задержку уведомления. Например, при опросе раз в 5 минут новый замер может появиться в виджете почти на 5 минут позже даже при хорошей связи. Частота измерений сенсора не меняется.
+- Предупреждение срабатывает и при точном совпадении с порогом. Если то же состояние сохраняется, очередное оповещение возможно через 15 минут при следующей проверке. На Mac окно можно закрыть вручную. Новое предупреждение заменяет его, а замер в диапазоне убирает. На Windows используются системный звук и уведомление из трея.
+- При кратком обрыве связи в основном окне может остаться число с пометкой **Нет связи · последний замер**. В трее появится прочерк. Когда с момента **измерения** пройдёт 15 минут, число скрывается. Если время замера оказалось в будущем, виджет показывает его дату и время. Проверьте автоматическую настройку часов на обоих устройствах.
+
+<a name="ru-idle"></a>
+
+### 5. Несколько компьютеров и автоотключение Android
+
+Для второго компьютера повторите вход и добавление с его собственным адресом. В каждый виджет впишите один и тот же **IP телефона**. В списке **Компьютеры** можно отметить сразу несколько адресов. Снимите галочку для временного запрета доступа. Нажмите **× → Удалить**, чтобы забыть компьютер.
+
+**Отключать через 20 мин без запросов** включено по умолчанию. Телефон отслеживает обращения всех разрешённых виджетов вместе.
+
+| Что произошло | Что делает телефон |
+| --- | --- |
+| Хотя бы один отмеченный компьютер отправил разрешённый запрос | Снова отсчитывает 20 минут, даже если xDrip+ не вернул свежего замера. |
+| Вы нажали **Проверить xDrip+** на телефоне | Проверяет источник локально. Таймер продолжает идти. |
+| Телефон потерял сеть или восстанавливает Tailscale | Показывает **Подключение · таймер на паузе**. После восстановления начинает полные 20 минут заново. |
+| Все компьютеры уснули, виджеты закрыты или VPN компьютера мешает запросам, а телефон остаётся на связи | Через 20 минут без запросов отключает передачу и её автозапуск. Пробуждение компьютера само по себе передачу не включит. |
+
+Если видите **Отключено после 20 мин простоя**, нажмите **Включить передачу** на телефоне, затем **Обновить** на компьютере. Чтобы виджет снова заработал после ночного сна без действий на телефоне, отключите этот таймер и оставьте передачу включённой.
+
+- После перезагрузки Android пытается возобновить включённую передачу. Если этого не произошло, откройте приложение, проверьте разрешения фоновой работы и автозапуска. После принудительной остановки откройте приложение вручную.
+- **Отключиться от Tailscale** на телефоне останавливает передачу для всех и отключает её автозапуск. На компьютере эта кнопка приостанавливает только данный виджет до нажатия **Подключить Tailscale**, в том числе после перезапуска. Сохранённые устройства остаются в аккаунте.
+
+<a name="ru-vpn"></a>
+
+### 6. RedShield, INCY и другие VPN
+
+Начните с выключенной опции **Предпочитать сеть без VPN**. Тогда приложение может использовать обычный маршрут системы, в том числе через работающий VPN. Если связь нестабильна, изменяйте настройку на одном устройстве за раз и проверяйте результат кнопкой **Обновить**.
+
+- **Android.** При активном VPN приложение может выбрать доступную сеть вне него. Приоритет у Wi-Fi, также могут использоваться мобильные данные. Если хотите, чтобы трафик шёл только по правилам вашего VPN, оставьте опцию выключенной.
+- **macOS.** При включённой опции виджет сначала пробует физическую сеть. Если запрос не проходит, исправленная сборка 1.7.0 пересоздаёт соединение по системному маршруту. При проверке с RedShield первый запрос не прошёл, затем два запроса подряд прошли через ретранслятор. Если связь не восстанавливается, проверьте, какую копию приложения вы открыли.
+- **Windows.** Опция влияет на выбор сети для системных TCP-соединений. Она не исключает весь трафик из VPN. Если связь пропадает только с VPN, попробуйте оба положения переключателя и проверьте правила VPN.
+
+**Как читать статус.** На Android «физическая сеть» и «системный маршрут» показывают выбор сети телефона. На компьютере **локальная сеть** означает прямой путь внутри локальной сети, **напрямую** — прямое соединение между устройствами, **через ретранслятор** — зашифрованные пакеты проходят через промежуточный сервер Tailscale. Ретранслятор — штатный режим. Статус «напрямую» сам по себе не доказывает, что системный VPN выключен.
+
+После смены сети приложения пытаются восстановить связь. При повторных сбоях задержки между попытками составляют 3, 5, 10 и затем 30 секунд. Сам запрос тоже занимает время. Если VPN запрещает нужные подключения, автоматическое восстановление не гарантировано.
+
+<a name="ru-help"></a>
+
+### 7. Если что-то не работает
+
+Проверяйте по порядку — сначала телефон, затем привязку, потом виджет.
+
+| Что видите | Что проверить |
+| --- | --- |
+| **Нет ответа. Проверьте xDrip Web Service** | На том же телефоне откройте в браузере `http://127.0.0.1:17580/sgv.json?count=1`. Если страница не открывается, проверьте запуск xDrip+ и переключатель веб-сервиса. **Open Web Service** оставьте выключенным. |
+| Браузер показывает `[]` или приложение пишет **Нет измерений** | Сервис отвечает, но список пуст. Проверьте, поступают ли замеры в xDrip+. Текст с данными в квадратных скобках означает, что сервис вернул запись. Не публикуйте этот текст. |
+| **Не удалось запустить модуль ARM64** | Проверьте, поддерживает ли система телефона 64-битные приложения ARM. Одного 64-битного процессора при 32-битной системе недостаточно. |
+| Нет кнопки входа или адреса | Если адрес уже виден, вход выполнен. Иначе проверьте интернет, браузер и завершите вход. Откройте [список устройств Tailscale](https://login.tailscale.com/admin/machines) и проверьте оба подключения GlucoPulse. |
+| **Компьютер не найден** или отказ в доступе | Сверьте аккаунты и адреса по таблице выше. Проверьте галочку у компьютера. После переустановки удалите старую привязку на телефоне и добавьте компьютер заново, даже если цифры не изменились. |
+| **Нет связи**, прочерк или старый замер | Проверьте передачу на телефоне и время последнего запроса. Нажмите **Обновить**. Если запросов нет, проверьте таймер, сон компьютера, IP и VPN. Если запросы есть, проверьте время замера в xDrip+. |
+| Проблема появляется при блокировке телефона | Проверьте, разрешает ли Android фоновую работу GlucoPulse и xDrip+. Проверьте ограничения батареи и мобильных данных для этих приложений. |
+| Число видно, но нет предупреждений | Проверьте пороги и нажмите **Тест**. Проверьте громкость и устройство вывода звука. На Windows проверьте системные уведомления и режим «Не беспокоить». |
+| После обновления нет новых настроек | Полностью закройте старый виджет, включая значок в трее. Откройте новую копию из постоянной папки. Проверьте, какая копия запускается при входе. |
+
+**Конфиденциальность.** GlucoPulse проверяет аккаунт, адрес, идентификатор устройства и галочку доступа. Телефон отдаёт только последнее значение, время и направление тренда. При ограничениях в Tailscale разрешите соединение от виджета к телефону на TCP `18761` внутри Tailscale. Не открывайте порты на роутере. Секрет xDrip+ для настройки не нужен. При потере компьютера снимите галочку на телефоне и удалите устройство из аккаунта Tailscale. Для обращения за помощью сообщите версии приложений, систему и текст ошибки. Скройте показания, адреса, данные аккаунта и ссылки входа.
+
+<a name="ru-update"></a>
+
+### 8. Обновление с предыдущей версии
+
+1. На Android установите новый APK поверх старого, чтобы сохранить настройки. Если подпись не совпадает, сначала проверьте происхождение файла. Удаление приложения может потребовать повторного входа и привязки.
+2. Завершите виджет. На Windows замените `GlucoPulse.exe` в его папке. На Mac замените приложение целиком. Сохраните прежнюю копию до проверки новой. Если раньше использовали мост Termux, после перехода остановите его и отключите его автозапуск.
+3. Проверьте выбранные компьютеры, пороги, интервал, автозапуск и таймер Android. Повторите [проверку связи и уведомлений](#ru-check).
 
 ---
 
-[Build from source / Сборка](BUILD.md) · [Android build / Сборка APK](apk/BUILD.md) · [Third-party notices / Сторонние компоненты](NOTICE.txt)
+## English
+
+GlucoPulse Link shows the latest xDrip+ glucose reading, measurement time and trend arrow when available. You can see the value next to the Windows clock or in the Mac menu bar even when the main window is minimized. The widget warns you when a reading reaches or crosses your thresholds.
+
+> **Keep xDrip+ alerts enabled.** Use the widget as a secondary display. Computer sleep, connection problems or a stopped app can delay or prevent alerts. Check the reading and time on your primary device.
+
+[Install](#en-install) · [Pair devices](#en-pair) · [Verify](#en-check) · [Widget](#en-widget) · [Auto-stop](#en-idle) · [VPN](#en-vpn) · [Troubleshooting](#en-help) · [Update](#en-update)
+
+**How it works.** The sensor sends readings to xDrip+ on your phone. GlucoPulse on the same phone reads the latest measurement. Your computer requests it through Tailscale, a service that creates an encrypted connection between your devices. The devices can use different networks. Both need internet access for initial sign-in.
+
+<a name="en-install"></a>
+
+### 1. Download and install
+
+You need the Android app and **one** widget for your computer. Install the matching widget on each additional computer.
+
+| Device | 1.7.0 file | Requirements |
+| --- | --- | --- |
+| Phone | `GlucoPulse-Link.apk` | Android 8 or later, 64-bit ARM64 system, [xDrip+](https://github.com/NightscoutFoundation/xDrip) receiving readings |
+| PC | `GlucoPulse-Windows.zip` | Windows 10 or 11 x64, .NET 10 Desktop Runtime x64 |
+| Mac | `GlucoPulse-macOS.zip` | macOS 13 or later, Intel or Apple Silicon |
+
+If you already have the 1.7.0 files, continue below. On the [releases page](https://github.com/BearRocker/GlucoPulse/releases), check the version **above** the **Assets** list. Different releases use the same filenames. Until 1.7.0 appears there, its installers are unavailable on that page. **Source code** and **Code → Download ZIP** contain source files. Developers can follow the [build instructions](BUILD.md).
+
+<details>
+<summary>Download the previous release, 1.6.0</summary>
+
+[Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) · [macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) · [Windows checksums](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt) · [Android and macOS checksums](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt)
+
+1.6.0 predates the compact view, network recovery and Android timer changes described below.
+
+</details>
+
+#### On your phone
+
+1. Confirm that xDrip+ is receiving new readings. The sensor stays connected to xDrip+.
+2. In xDrip+, open **Settings → Inter-app settings** and find the [web service options](https://psonnera.github.io/xdrip_docs/use/interapp.html). Names can vary by version.
+3. Enable **xDrip Web Service**. Leave **Open Web Service** off. The first lets apps on the phone read the data. The second exposes the service to other devices. Older clients that connect directly over Wi-Fi may lose access when you turn it off.
+4. Open the APK from Downloads. If Android requests permission to install from this source, grant it only to your trusted browser or file manager. Return to the file and tap **Install**. You can revoke this permission afterwards. The project signs the APK with its own key.
+5. Open GlucoPulse Link. Tap the language name at the top to switch languages. Tap **Check xDrip+**. Look for a recent measurement time. If it is missing, [check the source](#en-help) before you continue. This check works before Tailscale sign-in.
+
+#### On Windows
+
+1. On the [Microsoft download page](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), find **.NET Desktop Runtime 10.0.x**. In the **Windows** row, select the **x64** installer and run it. Skip this step if you already have this runtime.
+2. Right-click the ZIP and choose **Extract All**. Use a permanent folder such as Documents → GlucoPulse.
+3. Open that folder and double-click **`GlucoPulse.exe`**. If Windows hides extensions, look for “GlucoPulse” with type “Application”. The EXE includes the PulseLink networking component. The executable is unsigned. If Windows warns you about the publisher, check the source and keep Windows protection enabled.
+
+#### On Mac
+
+1. Double-click the ZIP in Finder. Move **GlucoPulse Link.app** to Applications and open it there. Finder may hide the `.app` extension.
+2. The app is ad hoc signed and has not been notarized by Apple. If macOS cannot verify the developer, check where the file came from. For a trusted copy, after the first launch attempt go to **System Settings → Privacy & Security** and use **Open Anyway** beside the app if available. See [Apple’s instructions](https://support.apple.com/en-us/102445). Stop if macOS reports malware.
+3. Keep the widget open. To switch from Russian on Mac or Windows, choose **Настройки → Язык → English**.
+
+<a name="en-pair"></a>
+
+### 2. Pair your phone and computer
+
+**Use the same personal Tailscale account on both devices.** Sign-in opens in a browser. Create an account during the first sign-in if needed. Two different accounts in the same shared network will not work. Tailscale is built in. There is no need to install a separate Tailscale client, Termux or another system VPN.
+
+| Where to find the address in GlucoPulse | Example | Where to enter it |
+| --- | --- | --- |
+| Computer → Settings → **This PC** or **This Mac** | `100.90.10.8` | **Computer IP** on your phone |
+| Phone → **Phone IP** | `100.85.20.4` | **Phone IP** on your computer |
+
+The examples are fictional. **An IP is a device address.** Copy your own four numbers separated by dots. Leave out spaces, `http://` and port numbers. Use the addresses shown by GlucoPulse even if you already use Tailscale. A home Wi-Fi address like `192.168.…` or the local address `127.0.0.1` will not work here.
+
+1. **On your computer**, open **Settings**. Click **Sign in** or **Sign in to Tailscale**. If you see **Connect to Tailscale**, click it first. Finish sign-in in the browser, then return to the widget. Wait for **This PC** or **This Mac** and its address. If you already see an address, you are signed in.
+2. **On your phone**, tap **Start setup**. With saved computers the button reads **Start sharing**. Allow notifications so you can see the background service status. If the button reads **Disconnect from Tailscale**, the service is already running.
+3. Tap **Sign in to Tailscale** if prompted. Confirm the account in the browser, approve the connection and return to GlucoPulse. Wait for **Computer IP**.
+4. On the phone, enter the **computer address** from step 1. Tap **Add computer**. Wait for **Desktop access enabled** and check that the box next to the address is selected.
+5. **On the computer**, enter the **phone address** from GlucoPulse. Enter your own **Low** and **High** alert thresholds in mmol/L. Both must be greater than 0 and below 100, with High greater than Low. Use up to one decimal place. Convert any mg/dL thresholds to mmol/L before entering them.
+6. Click **Save and connect**. **Back** only returns to the previous screen. Wait for a value and measurement time.
+
+<details>
+<summary>Example phone and desktop settings screens</summary>
+
+<img src="docs/android.png" height="410" alt="Example GlucoPulse screen on Android">
+<img src="docs/settings-en.png" height="410" alt="Desktop widget settings in English">
+
+These examples illustrate the layout. 1.7.0 has additional switches. Use your own addresses and thresholds.
+
+</details>
+
+<a name="en-check"></a>
+
+### 3. Check that everything works
+
+1. Click **Refresh** on the computer. **Last request … s ago** on Android should show a recent request. This means one of the selected computers contacted the phone. Check each widget separately if you have several.
+2. Compare the **measurement time** and value with xDrip+. The widget divides mg/dL by 18 and rounds to one decimal place. A second request can show the same number until the sensor sends another measurement.
+3. Click **Test** on the computer. Check that you see the message and hear the sound. On Mac click **Dismiss** in the test alert. This checks only the desktop alert, so complete the first two checks as well.
+4. To check use away from home, keep the computer online, switch the phone from Wi-Fi to mobile data and repeat the check. Allow time for reconnection.
+
+<a name="en-widget"></a>
+
+### 4. Widget and alerts
+
+**The widget also shows readings within range.** A separate alert can indicate low or high glucose, lost connectivity, missing data or an old reading. Read the heading to identify the cause.
+
+| Goal | What to do |
+| --- | --- |
+| See the value near the clock | On Windows open the hidden icons arrow and drag GlucoPulse beside the clock. Right-click the icon for taskbar settings. On Mac look in the menu bar at the top of the screen. |
+| Keep a small window visible | Click the indicator, select **Pin** and drag the reading to reposition it. **Open widget** returns to the full view. |
+| Keep the full widget above other windows | Enable **Always on top**. Drag the reading or empty background to move it. |
+| Keep receiving readings | **Minimize** the main window. On Windows it hides in the tray. Closing the main window quits the app. A sleeping computer cannot request readings. |
+| Start automatically | Enable **Settings → Launch at login**. On Mac approve the login item if prompted. The widget starts when you sign in to the computer. |
+| Adjust polling | **Settings → Refresh interval** offers 30 seconds (default), 1, 3 or 5 minutes. Changes save immediately. **Refresh** makes a manual request. |
+| Change appearance | Toggle **Light theme** for light or charcoal. Choose **Accent color** on each device. Android has RGB sliders and a hex field. Desktop **Opacity** ranges from 30% to 100% for the full and compact views. |
+
+- A five-minute interval can delay the display of a new reading by almost five minutes even on a healthy connection. It does not change how often the sensor measures.
+- A reading equal to a threshold triggers an alert. If the same warning continues, it can repeat on the next check after 15 minutes. On Mac dismiss the panel manually, or it will be replaced by a new warning or cleared by an in-range reading. Windows uses a tray notification and system sound.
+- During a brief outage, the main window can show **Offline · last reading**. The tray displays a dash. The value disappears once the **measurement** is 15 minutes old. Future timestamps are shown with their date and time. Check automatic clock settings on both devices.
+
+<a name="en-idle"></a>
+
+### 5. Multiple computers and Android auto-stop
+
+Sign in on each additional computer and add its own address to the phone. Enter the same **Phone IP** in every widget. You can select multiple addresses under **Computers**. Uncheck an address to suspend access temporarily. Tap **× → Remove** to forget a computer.
+
+**Stop after 20 min without requests** is enabled by default. Android tracks requests from all selected widgets together.
+
+| What happens | What the phone does |
+| --- | --- |
+| Any selected computer sends an authorized request | Restarts the 20-minute timer even if xDrip+ cannot supply a fresh reading. |
+| You tap **Check xDrip+** on the phone | Checks the local source. The timer keeps counting. |
+| The phone loses connectivity or Tailscale is reconnecting | Shows **Reconnecting · idle timer paused**. A full 20-minute interval starts after recovery. |
+| All computers sleep, widgets close or a computer VPN blocks requests while the phone remains online | Stops sharing and automatic startup after 20 minutes without requests. Waking a computer alone cannot restart sharing. |
+
+If you see **Stopped after 20 min of inactivity**, tap **Start sharing** on Android, then **Refresh** on the computer. To resume monitoring after overnight sleep without touching the phone, disable the timer and leave sharing on.
+
+- Android attempts to resume enabled sharing after reboot. If it does not, open the app and check background activity and startup permissions. After a force stop, open it manually.
+- **Disconnect from Tailscale** on the phone stops sharing with everyone and disables automatic startup. On a computer it pauses only that widget, including after a restart, until you click **Connect to Tailscale**. The account retains the devices.
+
+<a name="en-vpn"></a>
+
+### 6. RedShield, INCY and other VPNs
+
+Start with **Prefer a network without VPN** off. This allows the app to follow the system route, which can include a running VPN. If the connection is unreliable, change the setting on one device at a time and click **Refresh** to check the result.
+
+- **Android.** When a VPN is active, the app can try an available network outside it. Wi-Fi has priority, but mobile data may also be used. Leave the switch off if traffic should follow your VPN policy exclusively.
+- **macOS.** With the switch on, the widget tries the physical network first. If the request fails, the updated 1.7.0 build recreates the connection using the system route. In a RedShield test the first request failed, then two requests succeeded through a relay. If this switch does not happen, check which copy of the app you launched.
+- **Windows.** The setting affects network selection for system TCP connections only. Some traffic may still use the VPN. If connectivity fails only with the VPN active, try both switch positions and check the VPN rules.
+
+**Reading the status.** Android’s “physical network” and “system route” describe the phone’s choice of network. On the computer, **local network** indicates a direct local path, **direct** indicates a peer-to-peer connection and **relay** means an intermediate Tailscale server forwards encrypted packets. Relay is a normal operating mode. A direct connection alone does not tell you whether the system VPN is active.
+
+The apps attempt to reconnect after network changes. Repeated failures lead to waits of 3, 5, 10 and then 30 seconds between attempts. Requests themselves also take time. A VPN that blocks required connections can prevent automatic recovery.
+
+<a name="en-help"></a>
+
+### 7. Troubleshooting
+
+Start with the phone, then check pairing and finally the widget.
+
+| Symptom | What to check |
+| --- | --- |
+| **No response. Check xDrip Web Service.** | In a browser on the same phone, open `http://127.0.0.1:17580/sgv.json?count=1`. If it fails, check that xDrip+ is running with the web service enabled. Keep **Open Web Service** off. |
+| The browser shows `[]` or the app reports **No readings** | The service is responding with an empty list. Check that xDrip+ receives measurements. A record inside square brackets means the service returned data. Keep that text private. |
+| **Could not start the ARM64 module** | Check that Android supports 64-bit ARM apps. A 64-bit processor with a 32-bit operating system is insufficient. |
+| Missing sign-in button or address | An address means you are signed in. Otherwise check the browser and internet connection and complete sign-in. Check both GlucoPulse devices in the [Tailscale device list](https://login.tailscale.com/admin/machines). |
+| **Computer not found** or access denied | Compare accounts and addresses with the pairing table. Check the computer’s box on the phone. After reinstallation, remove the old pairing and add the computer again even if its address is unchanged. |
+| Offline, dash or old reading | Check sharing and the last request time on Android. Click **Refresh**. If requests are missing, check the timer, computer sleep, IP and VPN. If they arrive, check the measurement time in xDrip+. |
+| Connection fails when the phone locks | Check Android background activity, battery restrictions and mobile data permissions for both GlucoPulse and xDrip+. |
+| Value visible but no alert | Check thresholds and click **Test**. Check sound volume and output device. On Windows check notification permissions and Do Not Disturb. |
+| New settings missing after update | Quit the old widget completely, including its tray icon. Open the new copy from its permanent folder. Check which copy launches at login. |
+
+**Privacy.** GlucoPulse checks the account, address, device identity and access checkbox. The phone returns only the latest value, time and trend direction. With restricted Tailscale access rules, allow the widget to reach the phone on TCP `18761` inside Tailscale. Keep router ports closed. Setup requires no xDrip+ secret. If a computer is lost, uncheck it on the phone and remove it from Tailscale. When requesting help, include app versions, operating system and error text. Hide readings, addresses, account details and sign-in links.
+
+<a name="en-update"></a>
+
+### 8. Updating from a previous version
+
+1. Install the new Android APK over the existing app to preserve settings. If signatures differ, check the file source first. Uninstalling may require a new sign-in and pairing.
+2. Quit the widget. On Windows replace `GlucoPulse.exe` in its folder. On Mac replace the entire app. Keep the old copy until the new one works. If you used a Termux bridge, stop it and disable its boot script after switching.
+3. Check selected computers, thresholds, refresh interval, startup and the Android timer. Repeat the [connection and alert checks](#en-check).
