@@ -75,6 +75,13 @@
      <CheckBox x:Name="light" VerticalContentAlignment="Center"/>
      <Button Background="{DynamicResource ControlBrush}" HorizontalAlignment="Stretch" MinHeight="44" x:Name="accentButton" Margin="6,0,0,0"/>
     </UniformGrid>
+    <CheckBox x:Name="startup" MinHeight="38" VerticalContentAlignment="Center"/>
+    <DockPanel Margin="0,6,0,14">
+     <TextBlock x:Name="opacityLabel" VerticalAlignment="Center"/>
+     <TextBlock DockPanel.Dock="Right" Width="54" TextAlignment="Right" Text="{Binding ElementName=opacityLevel,Path=Value,StringFormat={}{0:0}%}"/>
+     <Slider x:Name="opacityLevel" Minimum="30" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+       Margin="12,0,0,0" AutomationProperties.LabeledBy="{Binding ElementName=opacityLabel}"/>
+    </DockPanel>
     <Button Background="{DynamicResource ControlBrush}" HorizontalAlignment="Stretch" MinHeight="44" x:Name="save"/>
     <TextBlock x:Name="reminder" HorizontalAlignment="Center" Margin="0,10,0,0" FontSize="13" Opacity=".85"/>
    </StackPanel>

@@ -16,8 +16,8 @@ using System.Media;
 using System.Threading.Tasks;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows7.0")]
-[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.0.0")]
 [assembly: System.Reflection.AssemblyProduct("GlucoPulse Link")]
 public partial class Pulse : Window {
     Color mint, warn;
@@ -39,9 +39,9 @@ public partial class Pulse : Window {
 #pragma warning disable WPF0001
         ThemeMode=white?ThemeMode.Light:ThemeMode.Dark;
 #pragma warning restore WPF0001
-        Resources["CanvasBrush"]=Paint(white?Color.FromArgb(248,250,251):Color.FromArgb(17,24,30));
-        Resources["ControlBrush"]=Paint(white?Color.White:Color.FromArgb(44,55,64));
-        var surface=white?Color.FromArgb(229,244,246):Color.FromArgb(26,42,49);
+        Resources["CanvasBrush"]=Paint(white?Color.FromArgb(248,250,251):Color.FromArgb(24,24,27));
+        Resources["ControlBrush"]=Paint(white?Color.White:Color.FromArgb(53,53,58));
+        var surface=white?Color.FromArgb(229,244,246):Color.FromArgb(36,36,39);
         Resources["Surface"]=Paint(surface);
         warn=white?Color.FromArgb(157,57,0):Color.FromArgb(255,182,106);
         accent=custom??(white?Color.FromArgb(0,104,121):Color.FromArgb(88,223,210));
@@ -89,6 +89,14 @@ public partial class Pulse : Window {
         Caption(refresh,paused?"Connect":"Refresh");
         login.IsEnabled=!paused;
         Palette();
+        quick.Resources["CanvasBrush"] = Resources["CanvasBrush"];
+        quick.Resources["ControlBrush"] = Resources["ControlBrush"];
+        quick.Foreground = light.IsChecked == true ? Paint(Color.Black) : Paint(Color.White);
+#pragma warning disable WPF0001
+        quick.ThemeMode = ThemeMode;
+#pragma warning restore WPF0001
+        quick.keep.Content = T("Pin");
+        quick.expand.Content = T("Open widget");
         UpdateTray();
     }
     static string ExtractResource(string name){
@@ -110,6 +118,27 @@ public partial class Pulse : Window {
         }finally{File.Delete(temp);}
         return target;
     }
+    QuickView quick;
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string StartupName = "GlucoPulse Link";
+
+    void ConfigureStartup(bool write) {
+        try {
+            using var key = write ? Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey)
+                                  : Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey);
+            if (write) {
+                if (startup.IsChecked == true)
+                    key.SetValue(StartupName, "\"" + Environment.ProcessPath + "\"");
+                else key.DeleteValue(StartupName, false);
+            }
+            startup.IsChecked = key?.GetValue(StartupName) is string;
+        } catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) {
+            startup.IsChecked = false;
+            startup.IsEnabled = false;
+            Caption(error, "Startup settings unavailable");
+        }
+    }
+
     void ShowWidget(){
         Show();WindowState=WindowState.Normal;Activate();
     }
@@ -131,7 +160,9 @@ public partial class Pulse : Window {
             exit.Text=ru?"Выход":"Exit";
         };
         tray.ContextMenuStrip=menu;
-        tray.MouseClick+=(s,e)=>{if(e.Button==Forms.MouseButtons.Left)ShowWidget();};
+        tray.MouseClick += (_, e) => {
+            if (e.Button == Forms.MouseButtons.Left) quick.ToggleAtTray();
+        };
         Closed+=(s,e)=>menu.Dispose();
     }
     void UpdateTray(){
@@ -139,40 +170,30 @@ public partial class Pulse : Window {
         tray.Text=title.Length>63?title.Substring(0,63):title;
         string number=value.Text.Split(' ')[0];
         Color fill=number=="—"?Color.FromArgb(69,69,75):normal?accent:warn;
-        string key=number+":"+fill.ToArgb();
+        string key=value.Text+":"+fill.ToArgb();
         if(iconKey==key)return;
-        using(var bitmap=new Bitmap(32,32))
-        using(var g=Graphics.FromImage(bitmap))
-        using(var font=new System.Drawing.Font("Segoe UI",30,System.Drawing.FontStyle.Bold,GraphicsUnit.Pixel))
-        using(var path=new System.Drawing.Drawing2D.GraphicsPath())
-        using(var matrix=new System.Drawing.Drawing2D.Matrix()){
-            g.Clear(fill);
-            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            path.AddString(number,font.FontFamily,(int)font.Style,30,System.Drawing.Point.Empty,StringFormat.GenericTypographic);
-            RectangleF bounds=path.GetBounds();
-            float h=number=="—"?4:22;
-            matrix.Translate(1,(32-h)/2);
-            matrix.Scale(30/bounds.Width,h/bounds.Height);
-            matrix.Translate(-bounds.Left,-bounds.Top);
-            path.Transform(matrix);
-            g.FillPath(Brightness(fill)>.179?Brushes.Black:Brushes.White,path);
-            IntPtr handle=bitmap.GetHicon();
-            try{
-                var next=(Icon)System.Drawing.Icon.FromHandle(handle).Clone();
-                tray.Icon=next;
-                currentIcon?.Dispose();currentIcon=next;iconKey=key;
-            }finally{DestroyIcon(handle);}
-        }
+        using var bitmap = TrayReading.Draw(value.Text, fill, Brightness(fill)>.179 ? Brushes.Black : Brushes.White);
+        IntPtr handle = bitmap.GetHicon();
+        try {
+            var next = (Icon)System.Drawing.Icon.FromHandle(handle).Clone();
+            tray.Icon = next;
+            currentIcon?.Dispose();
+            currentIcon = next;
+            iconKey = key;
+        } finally { DestroyIcon(handle); }
     }
     void SaveOptions(){
         bool changed=intervalIndex!=frequency.SelectedIndex;
         intervalIndex=frequency.SelectedIndex;ru=language.SelectedIndex==0;
         RenderOptions();
+        StorePreferences();
+        if(changed&&url!=null)Poll();
+    }
+    void StorePreferences(){
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.IsChecked==true?"light":"midnight",custom?.ToArgb().ToString()??"",paused?"paused":"online"});
+            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.IsChecked==true?"light":"midnight",custom?.ToArgb().ToString()??"",paused?"paused":"online",opacityLevel.Value.ToString(CultureInfo.InvariantCulture)});
         }catch{Caption(error,"Could not save preferences");}
-        if(changed&&url!=null)Poll();
     }
     readonly Timer ageTimer=new Timer{Interval=TimeSpan.FromSeconds(15)};
     DateTimeOffset measured;
@@ -215,6 +236,14 @@ public partial class Pulse : Window {
         Caption(status,"Tailscale disconnected");
         Caption(age,"");Caption(value,"—");
         Palette();
+        quick.Resources["CanvasBrush"] = Resources["CanvasBrush"];
+        quick.Resources["ControlBrush"] = Resources["ControlBrush"];
+        quick.Foreground = light.IsChecked == true ? Paint(Color.Black) : Paint(Color.White);
+#pragma warning disable WPF0001
+        quick.ThemeMode = ThemeMode;
+#pragma warning restore WPF0001
+        quick.keep.Content = T("Pin");
+        quick.expand.Content = T("Open widget");
         UpdateTray();
     }
     string auth,local;
@@ -235,15 +264,30 @@ public partial class Pulse : Window {
             var config=new DataContractJsonSerializerSettings{UseSimpleDictionaryFormat=true};
             russian=(Dictionary<string,string>)new DataContractJsonSerializer(typeof(Dictionary<string,string>),config).ReadObject(stream);
         }
+        quick = new QuickView(ShowWidget) {
+            DataContext = new { value, status, units, age }
+        };
+        opacityLevel.Value = 100;
         bool bright=false;
         try{
             var saved=File.ReadAllLines(options);
             ru=saved[0]=="ru";
             intervalIndex=Math.Max(0,Array.IndexOf(intervals,int.Parse(saved[1])));
             paused=saved.Length>4 && saved[4]=="paused";
+            if (saved.Length > 5 && int.TryParse(saved[5],out int opacity))
+                opacityLevel.Value = Math.Clamp(opacity,30,100);
             bright=saved.Length>2&&saved[2]=="light";
             if(saved.Length>3&&int.TryParse(saved[3],out int rgb))custom=Color.FromArgb(rgb);
         }catch{}
+        Caption(startup,"Launch at login");
+        ConfigureStartup(false);
+        startup.Click += (_, _) => ConfigureStartup(true);
+        Caption(opacityLabel,"Opacity");
+        quick.Opacity = opacityLevel.Value / 100;
+        opacityLevel.ValueChanged += (_, _) => {
+            quick.Opacity = opacityLevel.Value / 100;
+            StorePreferences();
+        };
         Caption(pin,"Always on top");
         pin.Click+=(o,e)=>Topmost=pin.IsChecked==true;
         Caption(value,"—"); Caption(units,"mmol/L");
@@ -284,6 +328,8 @@ public partial class Pulse : Window {
         StateChanged+=(o,e)=>{if(WindowState==WindowState.Minimized)Hide();};
         Closed+=(o,e)=>{
             closed=true;
+            quick.AllowClose = true;
+            quick.Close();
             tray.Dispose();currentIcon?.Dispose();timer.Stop();ageTimer.Stop();
             if(link!=null&&!link.HasExited)link.StandardInput.Close();
         };
@@ -305,6 +351,7 @@ public partial class Pulse : Window {
             area=new Rect(bounds.X/scale,bounds.Y/scale,bounds.Width/scale,bounds.Height/scale);
         }
         MaxHeight=area.Height;
+        Opacity=show?1:opacityLevel.Value/100;
         settings.Visibility=show?Visibility.Visible:Visibility.Collapsed;
         Caption(toggle,show?"Back":"Settings");
         if(IsLoaded&&show){

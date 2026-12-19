@@ -1,3 +1,4 @@
+import ServiceManagement
 import AppKit
 import Combine
 import SwiftUI
@@ -107,6 +108,22 @@ final class Model: ObservableObject {
     }
     @Published var result = ResultView(name:"Connect your phone",detail:"")
     @Published var editing = true
+    @Published var miniPinned = false
+    @Published var opacity = min(100,max(30,UserDefaults.standard.object(forKey:"opacity") as? Double ?? 100)) {
+        didSet { UserDefaults.standard.set(opacity,forKey:"opacity") }
+    }
+    @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
+    func setStartup(_ enabled:Bool) {
+        do {
+            if enabled { try SMAppService.mainApp.register() }
+            else { try SMAppService.mainApp.unregister() }
+            error=""
+        } catch { self.error="Startup settings unavailable" }
+        launchAtLogin=SMAppService.mainApp.status == .enabled
+        if SMAppService.mainApp.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+        }
+    }
     @Published private(set) var paused=UserDefaults.standard.bool(forKey:"tailscalePaused")
     func disconnect(){
         paused=true
@@ -407,6 +424,12 @@ struct Widget:View {
                     Spacer()
                     ColorPicker(m.tr("Accent color"),selection:$m.accent,supportsOpacity:false)
                 }
+                Toggle(m.tr("Launch at login"),isOn:Binding(get:{m.launchAtLogin},set:m.setStartup))
+                HStack {
+                    Text(m.tr("Opacity"))
+                    Slider(value:$m.opacity,in:30...100,step:5)
+                    Text("\(Int(m.opacity))%").monospacedDigit().frame(width:44)
+                }
                 Divider()
                 HStack{Text(m.tr("Phone IP"));TextField("100.x.x.x",text:$m.ip)}
                 HStack{
@@ -417,15 +440,62 @@ struct Widget:View {
                 Button(action:{m.apply()}){Text(m.tr("Save and connect")).frame(maxWidth:.infinity).foregroundColor(m.ink).padding(.vertical,7).background(m.accent,in:RoundedRectangle(cornerRadius:8)).contentShape(Rectangle())}.buttonStyle(.plain)
                 Text(m.tr("Keep xDrip+ alerts enabled on your phone")).font(.caption)
             }
-        }.textFieldStyle(.roundedBorder).padding(18).frame(width:400,height:m.editing ? 438:300).background(m.bg).environment(\.colorScheme,m.light ? .light:.dark)
+        }.textFieldStyle(.roundedBorder).padding(18).frame(width:400,height:m.editing ? 498:300).background(m.bg).environment(\.colorScheme,m.light ? .light:.dark)
     }
 }
-final class Delegate:NSObject,NSApplicationDelegate {
+final class MiniPanel:NSPanel {
+    override var canBecomeKey:Bool {true}
+    override func cancelOperation(_ sender:Any?) { orderOut(nil) }
+}
+
+struct MiniReading:View {
+    @ObservedObject var model:Model
+    let open:()->Void
+    var body:some View {
+        let reading=model.result
+        VStack(alignment:.leading,spacing:7) {
+            HStack {
+                Text("GlucoPulse").font(.headline)
+                Spacer()
+                Toggle(model.tr("Pin"),isOn:$model.miniPinned)
+            }
+            HStack(alignment:.lastTextBaseline) {
+                Text(reading.value).font(.system(size:40,weight:.semibold,design:.rounded))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                Spacer()
+                Text(model.tr("mmol/L")).font(.caption)
+            }.foregroundColor(reading.normal ? model.mint:.primary).overlay(DragArea())
+            Text(model.tr(reading.name)).bold()
+            if !reading.detail.isEmpty {
+                Text(model.tr(reading.detail)).font(.callout).foregroundColor(.secondary).lineLimit(2)
+            }
+            Button(action:open){Text(model.tr("Open widget")).frame(maxWidth:.infinity)}
+        }.padding(16).frame(width:280).background(model.bg,in:RoundedRectangle(cornerRadius:15))
+            .environment(\.colorScheme,model.light ? .light:.dark)
+    }
+}
+
+final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     let model=Model()
     var win:NSWindow!
     var item:NSStatusItem!
     var observers=Set<AnyCancellable>()
+    let mini=MiniPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+
+    func windowDidResignKey(_ notification:Notification) {
+        if !model.miniPinned {mini.orderOut(nil)}
+    }
+    @objc func toggleMini(){
+        if mini.isVisible {mini.orderOut(nil);return}
+        guard let button=item.button,let bar=button.window,let screen=bar.screen else{reveal();return}
+        let bounds=screen.visibleFrame
+        let anchor=bar.convertToScreen(button.convert(button.bounds,to:nil))
+        let left=min(max(bounds.minX+6,anchor.midX-140),bounds.maxX-286)
+        mini.setFrameTopLeftPoint(NSPoint(x:left,y:bounds.maxY-6))
+        mini.makeKeyAndOrderFront(nil)
+    }
     @objc func reveal(){
+        mini.orderOut(nil)
         NSApp.unhide(nil)
         win.deminiaturize(nil)
         win.makeKeyAndOrderFront(nil)
@@ -434,7 +504,21 @@ final class Delegate:NSObject,NSApplicationDelegate {
     func setupStatus(){
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
         item.button?.target=self
-        item.button?.action=#selector(reveal)
+        item.button?.action=#selector(toggleMini)
+        mini.isReleasedWhenClosed=false
+        mini.hidesOnDeactivate=false
+        mini.isMovableByWindowBackground=true
+        mini.level = .floating
+        mini.backgroundColor = .clear
+        mini.isOpaque=false
+        mini.delegate=self
+        let content=NSHostingView(rootView:MiniReading(model:model){[weak self] in self?.reveal()})
+        mini.contentView=content
+        mini.setContentSize(content.fittingSize)
+        model.$opacity.combineLatest(model.$editing).receive(on:DispatchQueue.main).sink{[weak self] opacity,editing in
+            self?.mini.alphaValue=opacity/100
+            self?.win.alphaValue=editing ? 1:opacity/100
+        }.store(in:&observers)
         item.button?.font = .monospacedDigitSystemFont(ofSize:14,weight:.semibold)
         model.$result.combineLatest(model.$language).receive(on:RunLoop.main).sink{[weak self] pair in
             guard let self else{return}
@@ -446,7 +530,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
         model.$editing.removeDuplicates().receive(on:DispatchQueue.main).sink{[weak self] editing in
             guard let w=self?.win,self?.model.editing==editing else{return}
             var f=w.frame
-            let height=w.frameRect(forContentRect:NSRect(x:0,y:0,width:400,height:editing ? 438:300)).height
+            let height=w.frameRect(forContentRect:NSRect(x:0,y:0,width:400,height:editing ? 498:300)).height
             f.origin.y=f.maxY-height; f.size.height=height
             w.setFrame(w.constrainFrameRect(f,to:w.screen),display:true)
         }.store(in:&observers)
@@ -471,7 +555,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
     func setupWindow(){
         let host=NSHostingView(rootView:Widget(m:model))
         host.sizingOptions = []
-        win=NSWindow(contentRect:NSRect(x:0,y:0,width:400,height:438),
+        win=NSWindow(contentRect:NSRect(x:0,y:0,width:400,height:498),
                      styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
         win.isReleasedWhenClosed=false
         win.contentView=host
@@ -493,6 +577,10 @@ final class Delegate:NSObject,NSApplicationDelegate {
         }
         win.makeKeyAndOrderFront(nil)
         #if UITEST
+        toggleMini()
+        precondition(mini.isVisible && mini.frame.width >= 280 && mini.frame.height >= 120)
+        toggleMini()
+        precondition(!mini.isVisible)
         let original=model.language
         let originalSeconds=model.seconds
         model.target="100.64.0.1"
@@ -519,7 +607,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
         precondition(model.paused && model.process==nil && model.result.value=="—")
         var count=0
         Timer.scheduledTimer(withTimeInterval:0.12,repeats:true){timer in
-            precondition(self.win.contentView!.bounds.size == NSSize(width:400,height:self.model.editing ? 438:300))
+            precondition(self.win.contentView!.bounds.size == NSSize(width:400,height:self.model.editing ? 498:300))
             let button=navigation(self.win.contentView!)!
             let before=self.model.editing
             precondition(button.title==self.model.tr(before ? "Back":"Settings"))

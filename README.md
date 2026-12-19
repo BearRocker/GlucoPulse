@@ -1,6 +1,6 @@
 # GlucoPulse Link
 
-**1.6.0** · Android · macOS · Windows
+**1.7.0 preview** · macOS & Windows · Android 1.6.0
 
 [English](#english) · [Русский](#русский) · [Downloads / Скачать](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.6.0)
 
@@ -41,7 +41,7 @@ The APK is signed with the project's own key. The Mac app is ad hoc signed and h
 
 - Repeat step 4 for each computer. The phone remembers verified IPs and the selection. Uncheck a computer to deny new requests without removing its address. An existing pairing from 1.5.1 is imported automatically.
 - By default, sharing and automatic startup stop after **20 minutes without a request** from any selected computer. Sleep or loss of connectivity can trigger this. Use **Start sharing** on Android to resume, or disable the timeout for continuous use. Local xDrip+ checks do not reset the timer.
-- The Mac menu bar shows the value and trend. The Windows tray shows the value with the trend in its tooltip. A dash means no current reading. Minimize the widget to keep monitoring. Click the indicator to restore it. Closing the widget quits the app.
+- **Desktop 1.7.0** shows the reading and trend in the Mac menu bar or Windows tray. Click for a compact view, select **Pin** to keep it visible and drag the reading to reposition it. **Open widget** returns to the full window. A dash means no current reading. Minimize to keep monitoring, close to quit.
 - Choose **Light theme** or leave it off for charcoal. Set **Accent color** in desktop settings or below the Android source check. Android supports RGB sliders and hex codes.
 
 ### Language and refresh interval
@@ -55,7 +55,7 @@ The APK is signed with the project's own key. The Mac app is ad hoc signed and h
 
 - Drag the widget by the reading or window background. **Always on top** keeps it above normal windows. On macOS, alerts remain visible until dismissed, replaced or cleared by a reading in range. Use **Dismiss** to close a test alert. On Windows, minimizing sends the widget to the tray.
 - Values are converted from mg/dL to mmol/L by dividing by 18 and rounding to one decimal place. Alerts include the threshold itself and repeat every 15 minutes while the same warning continues. Readings at least 15 minutes old are hidden. Future timestamps are displayed with the measurement date and time. Check both device clocks.
-- Android starts sharing after reboot once enabled. **Disconnect from Tailscale** disables sharing and automatic startup. For desktop startup, add the app to macOS Login Items or put a Windows shortcut to GlucoPulse.exe in `shell:startup`.
+- Android starts sharing after reboot once enabled. **Disconnect from Tailscale** disables sharing and automatic startup. In desktop 1.7.0, use **Settings → Launch at login**. **Opacity** adjusts the full and compact reading views from 30% to 100%.
 
 ### Privacy and troubleshooting
 
@@ -97,7 +97,7 @@ APK подписан ключом проекта. У версии для Mac л�
 
 - Повторите шаг 4 для каждого компьютера. Телефон запоминает проверенные IP и галочки. Снимите галочку, чтобы закрыть доступ для новых запросов и сохранить адрес. Привязка из 1.5.1 переносится автоматически.
 - По умолчанию через **20 минут без запросов** от выбранных компьютеров отключаются передача и её автозапуск. Это возможно при потере сети или переходе компьютера в сон. Для возобновления нажмите **Включить передачу** на телефоне. Если нужна непрерывная работа, отключите таймер. Локальная проверка xDrip+ таймер не сбрасывает.
-- В строке меню Mac видны значение и тренд. В трее Windows видно число, при наведении — тренд. Прочерк означает отсутствие актуального показания. Чтобы продолжить наблюдение, сверните виджет. Нажмите на индикатор, чтобы вернуть окно. Закрытие окна завершает приложение.
+- **Виджет 1.7.0** показывает значение и тренд в строке меню Mac и трее Windows. Нажмите на индикатор, чтобы открыть мини-окно. Выберите **Закрепить** и перетащите окно за показание. Кнопка **Открыть виджет** возвращает полное окно. Прочерк означает отсутствие актуальных данных. Для продолжения наблюдения сверните виджет. Закрытие основного окна завершает приложение.
 - В настройках виджета или под проверкой источника на Android включите **Светлую тему** или оставьте тёмную графитовую тему. Выберите **Цвет акцента**. На Android доступны ползунки RGB и ввод HEX.
 
 ### Язык и интервал опроса
@@ -112,7 +112,7 @@ APK подписан ключом проекта. У версии для Mac л�
 
 - Перетаскивайте виджет за область показаний или фон окна. **Поверх окон** закрепляет его поверх обычных окон. На Mac предупреждение остаётся до нажатия **Закрыть**, смены предупреждения или возврата показания в заданный диапазон. Тестовое сообщение закрывается кнопкой **Закрыть**. На Windows виджет сворачивается в трей.
 - Значение в мг/дл делится на 18 и округляется до десятых. Сигнал срабатывает на границе и за пределами порогов. Повтор при том же состоянии происходит через 15 минут. Замеры возрастом от 15 минут скрываются. При опережающем времени отображаются дата и время измерения. Проверяйте часы обоих устройств.
-- После включения передачи Android запускает службу при перезагрузке. **Отключиться от Tailscale** отключает передачу и автозапуск. На Mac добавьте виджет в объекты входа, на Windows поместите ярлык GlucoPulse.exe в папку `shell:startup`.
+- После включения передачи Android запускает службу при перезагрузке. **Отключиться от Tailscale** отключает передачу и автозапуск. В виджете 1.7.0 доступны **Настройки → Запускать при входе** и **Непрозрачность** от 30 до 100% для обоих режимов просмотра.
 
 ### Конфиденциальность и диагностика
 

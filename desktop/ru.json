@@ -76,5 +76,10 @@
   "Disconnect from Tailscale": "Отключиться от Tailscale",
   "Connect to Tailscale": "Подключить Tailscale",
   "Tailscale disconnected": "Tailscale отключён",
-  "Connect": "Включить"
+  "Connect": "Включить",
+  "Launch at login": "Запускать при входе",
+  "Opacity": "Непрозрачность",
+  "Pin": "Закрепить",
+  "Open widget": "Открыть виджет",
+  "Startup settings unavailable": "Не удалось настроить автозапуск"
 }
