@@ -29,6 +29,7 @@ public final class LinkService extends Service {
     private int attempts;
     private long boundNetwork, failedNetwork, unhealthySince;
     static long lastRequest;
+    static int sourceError;
     static boolean recovering, physical;
     private boolean preferPhysical() {
         return getSharedPreferences("link",0).getBoolean("physical",false);
@@ -92,7 +93,7 @@ public final class LinkService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,LinkService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.status)
-            .setContentTitle("GlucoPulse Link").setContentText(Language.localized(this).getString(text)).setOngoing(true)
+            .setContentTitle("GlucoPulse Link").setContentText(Language.localized(this).getString(text==R.string.enabled && sourceError!=0?sourceError:text)).setOngoing(true)
             .setContentIntent(open).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,Language.localized(this).getString(R.string.stop),stop).build()).build();
     }
@@ -146,7 +147,7 @@ public final class LinkService extends Service {
         boundNetwork=handle;
         physical=handle!=0;
         ui.removeCallbacksAndMessages(null);
-        waiting=false;login="";phone="";
+        waiting=false;login="";phone="";sourceError=0;
         state(R.string.connecting);
         java.lang.Process old=child;if(old!=null)old.destroy();
 
@@ -157,7 +158,9 @@ public final class LinkService extends Service {
         ProcessBuilder b=new ProcessBuilder(executable.getAbsolutePath());
         File home=getFilesDir();
         if(handle!=0)b.environment().put("GP_NETWORK",Long.toUnsignedString(handle));
-        b.directory(home);b.redirectErrorStream(true);
+        b.directory(home);
+        // Only stdout carries protocol messages. Never parse diagnostic logs as commands.
+        b.redirectError(ProcessBuilder.Redirect.to(new File("/dev/null")));
         b.environment().put("HOME",home.getAbsolutePath());
         b.environment().put("XDG_CONFIG_HOME",home.getAbsolutePath());
         b.environment().put("TMPDIR",getCacheDir().getAbsolutePath());
@@ -188,7 +191,17 @@ public final class LinkService extends Service {
         });
     }
     private void handle(String msg){
-        if(msg.startsWith("LOGIN https://login.tailscale.com/")){
+        if(msg.startsWith("SOURCE_ERROR ") || msg.equals("SOURCE_OK")){
+            int next;
+            switch(msg){
+                case "SOURCE_ERROR SOURCE": next=R.string.no_service;break;
+                case "SOURCE_ERROR SOURCEHTTP": next=R.string.http_error;break;
+                case "SOURCE_ERROR SENSOR": next=R.string.sensor_error;break;
+                case "SOURCE_OK": next=0;break;
+                default:return;
+            }
+            if(next!=sourceError){sourceError=next;state(text);}
+        }else if(msg.startsWith("LOGIN ") && LoginUrl.valid(msg.substring(6))){
             login=msg.substring(6);state(R.string.sign_in);
         }else if(msg.startsWith("IP ")&&IP.matcher(msg.substring(3)).matches()){
             login="";phone=msg.substring(3);state(R.string.checking_pair);
@@ -229,7 +242,7 @@ public final class LinkService extends Service {
         generation++;running=false;waiting=false;
         if(networks!=null)networks.close();
         idle.removeCallbacksAndMessages(null);
-        lastRequest=0;recovering=false;physical=false;
+        lastRequest=0;sourceError=0;recovering=false;physical=false;
         text=R.string.off;login="";phone="";
         ui.removeCallbacksAndMessages(null);
         java.lang.Process p=child;if(p!=null)p.destroy();

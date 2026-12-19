@@ -87,5 +87,9 @@
   "Tailscale · direct": "Tailscale · напрямую",
   "Tailscale · relay": "Tailscale · через ретранслятор",
   "Offline · last reading": "Нет связи · последний замер",
-  "Reconnecting…": "Восстанавливаем связь…"
+  "Reconnecting…": "Восстанавливаем связь…",
+  "Request limit reached. Wait a minute.": "Лимит запросов. Подождите минуту.",
+  "xDrip+ did not respond": "xDrip+ не отвечает",
+  "xDrip+ returned an HTTP error": "Ошибка HTTP от xDrip+",
+  "Invalid xDrip+ response": "Ошибка данных xDrip+"
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"golang.org/x/net/netutil"
 	"io"
 	"net"
 	"net/http"
@@ -16,7 +17,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"tailscale.com/ipn/ipnstate"
@@ -48,13 +48,25 @@ func peer(st *ipnstate.Status, ip string) string {
 	return ""
 }
 func get(client *http.Client, url string) ([]byte, string) {
+	return requestReading(client, url, false)
+}
+func requestReading(client *http.Client, url string, local bool) ([]byte, string) {
 	res, err := client.Get(url)
 	if err != nil {
 		return nil, "OFFLINE"
 	}
 	defer res.Body.Close()
+	if local && res.StatusCode != 200 {
+		return nil, "SOURCEHTTP"
+	}
 	switch res.StatusCode {
+	case 504:
+		return nil, "SOURCEHTTP"
 	case 200:
+	case 429:
+		return nil, "BUSY"
+	case 503:
+		return nil, "SOURCE"
 	case 403:
 		return nil, "DENIED"
 	default:
@@ -68,9 +80,10 @@ func get(client *http.Client, url string) ([]byte, string) {
 	if len(items) == 0 {
 		return []byte("[]"), ""
 	}
-	if items[0].Date <= 0 || items[0].SGV < 20 || items[0].SGV > 1000 || len(items[0].Direction) > 48 {
+	if items[0].Date <= 0 || items[0].SGV < 20 || items[0].SGV > 1000 {
 		return nil, "SENSOR"
 	}
+	items[0].Direction = trend(items[0].Direction)
 	out, _ := json.Marshal(items[:1])
 	return out, ""
 }
@@ -78,9 +91,19 @@ func client(dial func(context.Context, string, string) (net.Conn, error)) *http.
 	return &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true, MaxResponseHeaderBytes: 16384}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 func handler(allow func(string) bool, fetch func() ([]byte, string)) http.Handler {
+	var gate limits
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil || !allow(host) {
+		if err != nil {
+			w.WriteHeader(403)
+			return
+		}
+		if !gate.enter(host, time.Now()) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		defer gate.leave(host)
+		if !allow(host) {
 			w.WriteHeader(403)
 			return
 		}
@@ -88,7 +111,19 @@ func handler(allow func(string) bool, fetch func() ([]byte, string)) http.Handle
 			w.WriteHeader(404)
 			return
 		}
+		if !gate.charge(host) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
 		data, status := fetch()
+		if status == "SOURCEHTTP" {
+			w.WriteHeader(504)
+			return
+		}
+		if status == "SOURCE" {
+			w.WriteHeader(503)
+			return
+		}
 		if status != "" {
 			w.WriteHeader(502)
 			return
@@ -134,6 +169,8 @@ func serve(s *tsnet.Server, dir string) error {
 	}
 	defer l.Close()
 	c := client(nil)
+	c.Timeout = 2500 * time.Millisecond
+	read := sourceReader(c, 400*time.Millisecond)
 	fmt.Println("READY")
 	monitor, cancelMonitor := context.WithCancel(context.Background())
 	defer cancelMonitor()
@@ -170,9 +207,19 @@ func serve(s *tsnet.Server, dir string) error {
 		}
 		os.Exit(0)
 	}()
-	h := handler(check, func() ([]byte, string) { fmt.Println("REQUEST"); return get(c, "http://127.0.0.1:17580"+path) })
+	h := handler(check, func() ([]byte, string) {
+		fmt.Println("REQUEST")
+		data, status := read()
+		if status != "" {
+			fmt.Println("SOURCE_ERROR", status)
+		} else {
+			fmt.Println("SOURCE_OK")
+		}
+		return data, status
+	})
 	server := http.Server{Handler: h, ReadTimeout: 5 * time.Second, WriteTimeout: 16 * time.Second, MaxHeaderBytes: 4096}
-	return server.Serve(l)
+	server.SetKeepAlivesEnabled(false)
+	return server.Serve(netutil.LimitListener(l, 32))
 }
 func main() {
 	if err := run(); err != nil {
@@ -194,18 +241,8 @@ func run() error {
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	var last string
-	var mu sync.Mutex
-	s := &tsnet.Server{Dir: dir, Hostname: name, UserLogf: func(format string, args ...any) {
-		mu.Lock()
-		defer mu.Unlock()
-		for _, word := range strings.Fields(fmt.Sprintf(format, args...)) {
-			if strings.HasPrefix(word, "https://login.tailscale.com/") && word != last {
-				last = word
-				fmt.Println("LOGIN", word)
-			}
-		}
-	}}
+	// Login comes from structured local status, never from log messages.
+	s := &tsnet.Server{Dir: dir, Hostname: name, UserLogf: func(string, ...any) {}}
 	configureRoutes(s)
 	defer s.Close()
 	commands := make(chan string, 1)
@@ -221,7 +258,25 @@ func run() error {
 			os.Exit(0)
 		}()
 	}
+	lc, err := s.LocalClient()
+	if err != nil {
+		return err
+	}
+	watch, cancelWatch := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		loginMonitor(watch, func(ctx context.Context) string {
+			st, e := lc.StatusWithoutPeers(ctx)
+			if e != nil || st == nil || st.BackendState == "Running" {
+				return ""
+			}
+			return st.AuthURL
+		}, func(link string) { fmt.Println("LOGIN", link) })
+	}()
 	_, err = s.Up(context.Background())
+	cancelWatch()
+	<-done
 	if err != nil {
 		return err
 	}
@@ -232,10 +287,6 @@ func run() error {
 	fmt.Println("IP", addr)
 	if phone {
 		return serve(s, dir)
-	}
-	lc, err := s.LocalClient()
-	if err != nil {
-		return err
 	}
 	c := client(s.Dial)
 	for command := range commands {

@@ -17,7 +17,7 @@
     <string name="setup">"Start setup"</string>
     <string name="source">"xDrip+"</string>
     <string name="check">"Check xDrip+"</string>
-    <string name="instructions">"In xDrip+, turn on xDrip Web Service. Keep Open Web Service off."</string>
+    <string name="instructions">"Open xDrip+ and check xDrip Web Service. Keep Open Web Service off. Check background restrictions. Retrying in 30 seconds."</string>
     <string name="background">"Disconnecting also turns off automatic startup. Keep xDrip+ alerts on."</string>
     <string name="invalid_address">"Enter the widget address, e.g. 100.90.10.8"</string>
     <string name="blocked">"Android blocked startup. Check background restrictions."</string>
@@ -53,4 +53,8 @@
     <string name="underlying">"Tailscale · physical network"</string>
     <string name="system_route">"Tailscale · system route"</string>
     <string name="request_age">"Last request %1$d s ago"</string>
+    <string name="http_error">"xDrip+ returned an HTTP error"</string>
+    <string name="http_code">"xDrip+ returned HTTP %1$d"</string>
+    <string name="timeout">"xDrip+ timed out"</string>
+    <string name="last_source">"Last desktop check · %1$s"</string>
 </resources>

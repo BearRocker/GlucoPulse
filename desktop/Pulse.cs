@@ -392,7 +392,7 @@ public partial class Pulse : Window {
         Caption(phoneLabel,"Phone IP");
         Caption(login,"Connecting…");
         login.Click+=(o,e)=>{
-            if(auth!=null)Process.Start(new ProcessStartInfo(auth){UseShellExecute=true});
+            if(ValidLogin(auth))Process.Start(new ProcessStartInfo(auth){UseShellExecute=true});
             else if(link==null)StartLink();
         };
         Caption(lowLabel,"Low • mmol/L"); Caption(highLabel,"High • mmol/L");
@@ -494,6 +494,11 @@ public partial class Pulse : Window {
         try{child.StandardInput.Close();}
         catch(Exception ex) when(ex is IOException or InvalidOperationException){}
     }
+    static bool ValidLogin(string raw) =>
+        raw!=null && raw.Length<=2048 &&
+        System.Text.RegularExpressions.Regex.IsMatch(raw,@"\Ahttps://login[.]tailscale[.]com/[A-Za-z0-9._~/?&=%+:-]+\z") &&
+        Uri.TryCreate(raw,UriKind.Absolute,out var uri) && uri.Scheme=="https" &&
+        uri.Host=="login.tailscale.com" && uri.UserInfo.Length==0 && uri.IsDefaultPort;
     async void StartLink(){
         if(paused||link!=null||closed)return;
         Process current=null;
@@ -511,7 +516,7 @@ public partial class Pulse : Window {
             string line;
             while((line=await current.StandardOutput.ReadLineAsync())!=null){
                 if(closed||paused||link!=current)return;
-                if(line.StartsWith("LOGIN https://login.tailscale.com/",StringComparison.Ordinal)){
+                if(line.StartsWith("LOGIN ",StringComparison.Ordinal) && ValidLogin(line.Substring(6))){
                     auth=line.Substring(6);Caption(login,"Sign in to Tailscale");Open(true);
                 } else if(line.StartsWith("IP ")){
                     auth=null;local=line.Substring(3);Caption(login,local);
@@ -560,7 +565,10 @@ public partial class Pulse : Window {
         CancelRetry();
         if(!line.StartsWith("DATA ")){
             Caption(route,"Tailscale");
-            Display("—","No reading",line=="ERR DENIED"?"Check desktop pairing":line=="ERR PEER"?"Check the IP and Tailscale account":line=="ERR SENSOR"?"Check xDrip Web Service":"Check your network and the phone app");return;
+            Display("—","No reading",line=="ERR DENIED"?"Check desktop pairing":line=="ERR PEER"?"Check the IP and Tailscale account":line=="ERR SENSOR"?"Invalid xDrip+ response":
+                line=="ERR SOURCE"?"xDrip+ did not respond":
+                line=="ERR SOURCEHTTP"?"xDrip+ returned an HTTP error":
+                line=="ERR BUSY"?"Request limit reached. Wait a minute.":"Check your network and the phone app");return;
         }
         try{
             var rows=(Reading[])new DataContractJsonSerializer(typeof(Reading[])).ReadObject(new MemoryStream(Encoding.UTF8.GetBytes(line.Substring(5))));

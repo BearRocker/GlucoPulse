@@ -196,7 +196,7 @@ public final class MainActivity extends Activity {
         route=label(net,"",13,SOFT,false,6);
         login=button(net,getString(R.string.sign_in),true,v->{
             String link=LinkService.login;
-            if(link.startsWith("https://login.tailscale.com/")){
+            if(LoginUrl.valid(link)){
                 try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)));}
                 catch(ActivityNotFoundException e){toast(getString(R.string.browser));}
             }
@@ -265,30 +265,57 @@ public final class MainActivity extends Activity {
         try{if(on)startForegroundService(i);else stopService(i);}
         catch(RuntimeException e){toast(getString(R.string.blocked));}
     }
+    private final Runnable recheck=this::testSensor;
+    private boolean visible;
+    private String probe() throws IOException,JSONException {
+        HttpURLConnection c=(HttpURLConnection)new URL("http://127.0.0.1:17580/sgv.json?count=1").openConnection(Proxy.NO_PROXY);
+        try{
+            c.setConnectTimeout(2500);c.setReadTimeout(2500);
+            c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+            c.setRequestProperty("Connection","close");
+            int code=c.getResponseCode();
+            if(code!=200)return getString(R.string.http_code,code);
+            try(InputStream in=c.getInputStream()){
+                ByteArrayOutputStream data=new ByteArrayOutputStream();byte[] part=new byte[2048];
+                for(int n;(n=in.read(part))!=-1;){
+                    if(data.size()+n>65536)return getString(R.string.sensor_error);
+                    data.write(part,0,n);
+                }
+                JSONArray a=new JSONArray(data.toString("UTF-8"));
+                if(a.length()==0)return getString(R.string.empty);
+                JSONObject row=a.getJSONObject(0);
+                long date=row.getLong("date"),value=row.getLong("sgv");
+                if(value<20||value>1000||date<=0)return getString(R.string.sensor_error);
+                if(System.currentTimeMillis()-date>=900000L)return getString(R.string.stale);
+                return getString(R.string.received)+android.text.format.DateFormat.format("HH:mm",date);
+            }
+        }finally{c.disconnect();}
+    }
     private void testSensor(){
-        if(testing)return;testing=true;
-        sensor.setText(getString(R.string.checking_sensor));
+        if(testing)return;
+        testing=true;
+        ui.removeCallbacks(recheck);
+        sensor.setText(R.string.checking_sensor);
         new Thread(()->{
             String msg=getString(R.string.no_service);
-            HttpURLConnection c=null;
-            try{
-                c=(HttpURLConnection)new URL("http://127.0.0.1:17580/sgv.json?count=1").openConnection(Proxy.NO_PROXY);
-                c.setConnectTimeout(2500);c.setReadTimeout(3000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
-                try(InputStream in=c.getInputStream()){
-                    ByteArrayOutputStream data=new ByteArrayOutputStream();byte[] part=new byte[2048];
-                    for(int n;(n=in.read(part))!=-1;){data.write(part,0,n);if(data.size()>65536)throw new IOException();}
-                    JSONArray a=new JSONArray(data.toString("UTF-8"));
-                    if(a.length()==0)msg=getString(R.string.empty);
-                    else{
-                        JSONObject row=a.getJSONObject(0);long date=row.getLong("date");
-                        if(row.getInt("sgv")<20||date<=0)msg=getString(R.string.sensor_error);
-                        else if(System.currentTimeMillis()-date>=900000L)msg=getString(R.string.stale);
-                        else msg=getString(R.string.received)+android.text.format.DateFormat.format("HH:mm",date);
-                    }
-                }
-            }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
+            for(int i=0;i<2;i++){
+                if(i>0)SystemClock.sleep(400);
+                try{msg=probe();}
+                catch(SocketTimeoutException e){msg=getString(R.string.timeout);}
+                catch(IOException e){msg=getString(R.string.no_service);}
+                catch(JSONException e){msg=getString(R.string.sensor_error);}
+                if(msg.startsWith(getString(R.string.received))||msg.equals(getString(R.string.empty))||msg.equals(getString(R.string.stale)))break;
+            }
             final String result=msg;
-            ui.post(()->{testing=false;help.setVisibility(result.equals(getString(R.string.no_service))?View.VISIBLE:View.GONE);sensor.setText(result);sensor.setTextColor(result.startsWith(getString(R.string.received))?MINT:ORANGE);});
+            ui.post(()->{
+                testing=false;
+                if(!visible)return;
+                boolean fresh=result.startsWith(getString(R.string.received));
+                boolean online=fresh||result.equals(getString(R.string.empty))||result.equals(getString(R.string.stale));
+                help.setVisibility(online?View.GONE:View.VISIBLE);
+                sensor.setText(result);sensor.setTextColor(fresh?MINT:ORANGE);
+                if(!fresh)ui.postDelayed(recheck,30000);
+            });
         },"xDrip check").start();
     }
     private final Runnable tick=new Runnable(){public void run(){
@@ -308,6 +335,8 @@ public final class MainActivity extends Activity {
                 long seconds=(SystemClock.elapsedRealtime()-LinkService.lastRequest)/1000;
                 network+="\n"+getString(R.string.request_age,seconds);
             }
+            if(LinkService.sourceError!=0)
+                network+="\n"+getString(R.string.last_source,getString(LinkService.sourceError));
             route.setText(network);
         }
         if(current.equals(previous))return;
@@ -321,6 +350,6 @@ public final class MainActivity extends Activity {
         start.setText(on?R.string.stop:saved?R.string.resume:R.string.setup);
         style(start,!on);
     }};
-    @Override protected void onResume(){super.onResume();tick.run();testSensor();}
-    @Override protected void onPause(){ui.removeCallbacks(tick);super.onPause();}
+    @Override protected void onResume(){super.onResume();visible=true;tick.run();testSensor();}
+    @Override protected void onPause(){visible=false;ui.removeCallbacks(recheck);ui.removeCallbacks(tick);super.onPause();}
 }

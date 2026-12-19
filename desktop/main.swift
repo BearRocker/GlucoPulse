@@ -5,6 +5,14 @@ import Combine
 import SwiftUI
 
 
+func signInURL(_ raw:String)->URL? {
+    guard raw.utf8.count<=2048,
+          raw.wholeMatch(of: #/https://login[.]tailscale[.]com/[A-Za-z0-9._~/?&=%+:-]+/#) != nil,
+          let url=URL(string:raw),url.scheme=="https",url.host=="login.tailscale.com",
+          url.port==nil,url.user==nil,url.password==nil else{return nil}
+    return url
+}
+
 struct Reading: Decodable {
     let date: Int64
     let sgv: Int
@@ -361,7 +369,7 @@ final class Model: ObservableObject {
         }
     }
     func receive(_ line:String){
-        if line.hasPrefix("LOGIN "),let url=URL(string:String(line.dropFirst(6))),url.scheme=="https",url.host=="login.tailscale.com"{
+        if line.hasPrefix("LOGIN "),let url=signInURL(String(line.dropFirst(6))){
             login=url;network="Sign in to Tailscale";result=ResultView(name:network,detail:"");return
         }
         if line.hasPrefix("IP "){
@@ -402,7 +410,9 @@ final class Model: ObservableObject {
                 RunLoop.main.add(clock,forMode:.common)
             }
         }else{
-            let hints=["ERR DENIED":"Check desktop pairing","ERR PEER":"Check the IP and Tailscale account","ERR SENSOR":"Check xDrip Web Service"]
+            let hints=["ERR DENIED":"Check desktop pairing","ERR PEER":"Check the IP and Tailscale account","ERR SENSOR":"Invalid xDrip+ response",
+                       "ERR SOURCE":"xDrip+ did not respond","ERR SOURCEHTTP":"xDrip+ returned an HTTP error",
+                       "ERR BUSY":"Request limit reached. Wait a minute."]
             show(ResultView(name:"No reading",detail:hints[body] ?? "Check your network and the Android app"))
         }
     }
@@ -792,6 +802,9 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
 }
 #if TEST
+precondition(signInURL("https://login.tailscale.com/a/example") != nil)
+precondition(signInURL("https://example.org/a/example") == nil)
+precondition(signInURL("https://login.tailscale.com:8443/a/example") == nil)
 for (sgv,age,name) in [(72,0,"Low glucose"),(180,0,"High glucose"),(108,900,"Stale reading"),(108,-90,"In range"),(180,-7200,"High glucose")]{
     let data=Data("[{\"sgv\":\(sgv),\"date\":\((2000000000-age)*1000)}]".utf8)
     let v=try! decode(data,low:4,high:10,now:Date(timeIntervalSince1970:2000000000))

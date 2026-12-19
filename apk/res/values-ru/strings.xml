@@ -17,7 +17,7 @@
     <string name="setup">"Начать настройку"</string>
     <string name="source">"xDrip+"</string>
     <string name="check">"Проверить xDrip+"</string>
-    <string name="instructions">"В xDrip+ включите xDrip Web Service. Оставьте Open Web Service выключенным."</string>
+    <string name="instructions">"Откройте xDrip+ и проверьте xDrip Web Service. Оставьте Open Web Service выключенным. Проверьте ограничения фоновой работы. Повтор через 30 секунд."</string>
     <string name="background">"Отключение также отменяет автозапуск. Оставьте оповещения xDrip+ включёнными."</string>
     <string name="invalid_address">"Введите адрес из виджета, например 100.90.10.8"</string>
     <string name="blocked">"Android запретил запуск. Проверьте ограничения фоновой работы."</string>
@@ -53,4 +53,8 @@
     <string name="underlying">"Tailscale · физическая сеть"</string>
     <string name="system_route">"Tailscale · системный маршрут"</string>
     <string name="request_age">"Последний запрос %1$d с назад"</string>
+    <string name="http_error">"Ошибка HTTP от xDrip+"</string>
+    <string name="http_code">"xDrip+ вернул HTTP %1$d"</string>
+    <string name="timeout">"Время ожидания xDrip+ истекло"</string>
+    <string name="last_source">"Последний запрос с компьютера · %1$s"</string>
 </resources>
