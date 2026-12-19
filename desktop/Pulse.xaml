@@ -75,6 +75,8 @@
      <CheckBox x:Name="light" VerticalContentAlignment="Center"/>
      <Button Background="{DynamicResource ControlBrush}" HorizontalAlignment="Stretch" MinHeight="44" x:Name="accentButton" Margin="6,0,0,0"/>
     </UniformGrid>
+    <CheckBox x:Name="physical" MinHeight="38" VerticalContentAlignment="Center"/>
+    <TextBlock x:Name="route" Margin="0,2,0,6" Opacity=".85"/>
     <CheckBox x:Name="startup" MinHeight="38" VerticalContentAlignment="Center"/>
     <DockPanel Margin="0,6,0,14">
      <TextBlock x:Name="opacityLabel" VerticalAlignment="Center"/>

@@ -8,6 +8,8 @@ using Brush = System.Windows.Media.SolidColorBrush;
 using System.Text;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Net.NetworkInformation;
+using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization.Json;
 using System.Globalization;
@@ -165,14 +167,86 @@ public partial class Pulse : Window {
         };
         Closed+=(s,e)=>menu.Dispose();
     }
+    readonly Timer retry = new Timer();
+    readonly Timer networkDebounce = new Timer { Interval=TimeSpan.FromMilliseconds(800) };
+    readonly int[] retrySeconds = {3,5,10,30};
+    int attempt;
+    bool interrupted;
+    void CancelRetry(){
+        retry.Stop();
+        attempt=0;
+        interrupted=false;
+    }
+    void Recover(){
+        if(closed || paused) return;
+        interrupted=true;
+        Caption(route,"Reconnecting…");
+        if(url!=null && last!="Stale reading"){
+            if(ageTimer.IsEnabled && !IsStale()){
+                Caption(status,"Offline · last reading");
+                Caption(age,AgeText());
+                value.Foreground=status.Foreground=Paint(warn);
+                UpdateTray();
+                if(last!="Disconnected" || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(15)){
+                    Alert("Disconnected","Reconnecting…");
+                    notified=DateTime.UtcNow;
+                }
+                last="Disconnected";
+            } else if(last!="Stale reading")Display("—","Disconnected","Reconnecting…");
+        }
+        if(retry.IsEnabled)return;
+        retry.Interval=TimeSpan.FromSeconds(retrySeconds[attempt]);
+        attempt=Math.Min(attempt+1,retrySeconds.Length-1);
+        retry.Start();
+    }
+    void RetryNow(){
+        retry.Stop();
+        if(closed||paused)return;
+        if(link==null)StartLink();
+        else if(url!=null && local!=null)Poll();
+    }
+    void OnNetworkChanged(object sender,EventArgs args){
+        Dispatcher.InvokeAsync(()=>{
+            if(paused||closed)return;
+            networkDebounce.Stop();
+            networkDebounce.Start();
+        });
+    }
+    void OnPowerChanged(object sender, PowerModeChangedEventArgs args){
+        if(args.Mode==PowerModes.Resume)OnNetworkChanged(sender,args);
+    }
+    void RestartTransport(){
+        if(paused||closed)return;
+        generation++;
+        busy=false;
+        var old=link;
+        link=null;
+        local=null;
+        auth=null;
+        try{old?.StandardInput.Close();}
+        catch(Exception ex) when(ex is IOException or InvalidOperationException){}
+        Caption(route,"Reconnecting…");
+        StartLink();
+    }
+    static string PreferredAdapter(){
+        try{
+            foreach(var device in NetworkInterface.GetAllNetworkInterfaces()){
+                if(device.OperationalStatus!=OperationalStatus.Up ||
+                    device.NetworkInterfaceType is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211))continue;
+                if(device.GetIPProperties().GatewayAddresses.Count>0)return device.Name;
+            }
+        } catch(NetworkInformationException){}
+        return "";
+    }
     void UpdateTray(){
-        string title="GlucoPulse • "+value.Text+" "+status.Text;
+        string visible=interrupted?"—":value.Text;
+        string title="GlucoPulse • "+visible+" "+status.Text;
         tray.Text=title.Length>63?title.Substring(0,63):title;
-        string number=value.Text.Split(' ')[0];
+        string number=visible.Split(' ')[0];
         Color fill=number=="—"?Color.FromArgb(69,69,75):normal?accent:warn;
-        string key=value.Text+":"+fill.ToArgb();
+        string key=visible+":"+fill.ToArgb();
         if(iconKey==key)return;
-        using var bitmap = TrayReading.Draw(value.Text, fill, Brightness(fill)>.179 ? Brushes.Black : Brushes.White);
+        using var bitmap = TrayReading.Draw(visible, fill, Brightness(fill)>.179 ? Brushes.Black : Brushes.White);
         IntPtr handle = bitmap.GetHicon();
         try {
             var next = (Icon)System.Drawing.Icon.FromHandle(handle).Clone();
@@ -192,7 +266,7 @@ public partial class Pulse : Window {
     void StorePreferences(){
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.IsChecked==true?"light":"midnight",custom?.ToArgb().ToString()??"",paused?"paused":"online",opacityLevel.Value.ToString(CultureInfo.InvariantCulture)});
+            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.IsChecked==true?"light":"midnight",custom?.ToArgb().ToString()??"",paused?"paused":"online",opacityLevel.Value.ToString(CultureInfo.InvariantCulture),physical.IsChecked==true?"physical":"system"});
         }catch{Caption(error,"Could not save preferences");}
     }
     readonly Timer ageTimer=new Timer{Interval=TimeSpan.FromSeconds(15)};
@@ -209,7 +283,10 @@ public partial class Pulse : Window {
     }
     bool paused;
     void ToggleNetwork(){
+        CancelRetry();
+        networkDebounce.Stop();
         paused=!paused;
+        Caption(route,paused?"Tailscale disconnected":"Connecting…");
         if(paused){
             generation++;busy=false;
             timer.Stop();ageTimer.Stop();
@@ -273,12 +350,28 @@ public partial class Pulse : Window {
             var saved=File.ReadAllLines(options);
             ru=saved[0]=="ru";
             intervalIndex=Math.Max(0,Array.IndexOf(intervals,int.Parse(saved[1])));
+            physical.IsChecked=saved.Length>6 && saved[6]=="physical";
             paused=saved.Length>4 && saved[4]=="paused";
             if (saved.Length > 5 && int.TryParse(saved[5],out int opacity))
                 opacityLevel.Value = Math.Clamp(opacity,30,100);
             bright=saved.Length>2&&saved[2]=="light";
             if(saved.Length>3&&int.TryParse(saved[3],out int rgb))custom=Color.FromArgb(rgb);
         }catch{}
+        Caption(physical,"Prefer a network without VPN");
+        Caption(route,paused?"Tailscale disconnected":"Connecting…");
+        physical.Click+=(_,_)=>{StorePreferences();RestartTransport();};
+        retry.Tick+=(_,_)=>RetryNow();
+        networkDebounce.Tick+=(_,_)=>{
+            networkDebounce.Stop();
+            if(paused||closed)return;
+            if(ageTimer.IsEnabled)IsStale();
+            if(!NetworkInterface.GetIsNetworkAvailable()){Recover();return;}
+            if(busy || (link!=null && local==null && auth==null) || (physical.IsChecked==true && auth==null))RestartTransport();
+            else RetryNow();
+        };
+        NetworkChange.NetworkAddressChanged+=OnNetworkChanged;
+        NetworkChange.NetworkAvailabilityChanged+=OnNetworkChanged;
+        SystemEvents.PowerModeChanged+=OnPowerChanged;
         Caption(startup,"Launch at login");
         ConfigureStartup(false);
         startup.Click += (_, _) => ConfigureStartup(true);
@@ -328,6 +421,11 @@ public partial class Pulse : Window {
         StateChanged+=(o,e)=>{if(WindowState==WindowState.Minimized)Hide();};
         Closed+=(o,e)=>{
             closed=true;
+            CancelRetry();
+            networkDebounce.Stop();
+            NetworkChange.NetworkAddressChanged-=OnNetworkChanged;
+            NetworkChange.NetworkAvailabilityChanged-=OnNetworkChanged;
+            SystemEvents.PowerModeChanged-=OnPowerChanged;
             quick.AllowClose = true;
             quick.Close();
             tray.Dispose();currentIcon?.Dispose();timer.Stop();ageTimer.Stop();
@@ -370,7 +468,7 @@ public partial class Pulse : Window {
         catch{Caption(error,"Could not save settings");return;}
         Caption(error,local==null?"Connecting to Tailscale…":"This PC   "+local+"\nEnter this address in the Android app.");
         ageTimer.Stop();Caption(value,"—");UpdateTray();
-        url=ip;lower=a;upper=b;
+        CancelRetry();url=ip;lower=a;upper=b;
         Caption(limits,$"Thresholds   {a:F1}  –  {b:F1}   mmol/L");
         generation++;busy=false;last="";Open(false);
         if(paused && restoring)return;
@@ -390,6 +488,12 @@ public partial class Pulse : Window {
         last=s;
     }
     public class Reading{public long date{get;set;}public int sgv{get;set;}public string direction{get;set;}}
+    async Task WatchStartup(Process child){
+        await Task.Delay(20000);
+        if(closed || paused || child!=link || local!=null || auth!=null)return;
+        try{child.StandardInput.Close();}
+        catch(Exception ex) when(ex is IOException or InvalidOperationException){}
+    }
     async void StartLink(){
         if(paused||link!=null||closed)return;
         Process current=null;
@@ -398,7 +502,12 @@ public partial class Pulse : Window {
             var info=new ProcessStartInfo(ExtractResource("PulseLink.exe")){
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8
             };
+            if(physical.IsChecked==true){
+                info.Environment["GP_PHYSICAL"]="1";
+                info.Environment["GP_ADAPTER"]=PreferredAdapter();
+            }
             current=Process.Start(info);link=current;
+            _=WatchStartup(current);
             string line;
             while((line=await current.StandardOutput.ReadLineAsync())!=null){
                 if(closed||paused||link!=current)return;
@@ -407,7 +516,15 @@ public partial class Pulse : Window {
                 } else if(line.StartsWith("IP ")){
                     auth=null;local=line.Substring(3);Caption(login,local);
                     Caption(error,"This PC   "+local+"\nEnter this address in the Android app.");
+                    Caption(route,"Tailscale");
                     if(url!=null)Poll();
+                } else if(line.StartsWith("ROUTE "+generation+" ")){
+                    Caption(route,line.Split(' ')[2] switch{
+                        "LAN"=>"Tailscale · local network",
+                        "DIRECT"=>"Tailscale · direct",
+                        "RELAY"=>"Tailscale · relay",
+                        _=>"Tailscale"
+                    });
                 } else if(busy && line.StartsWith(generation+" ")) Receive(line.Substring(line.IndexOf(' ')+1));
             }
         }catch(Exception){}
@@ -415,28 +532,34 @@ public partial class Pulse : Window {
         if(closed||paused||link!=current)return;
         link=null;auth=null;local=null;busy=false;
         Caption(login,"Retry");
-        ageTimer.Stop();if(url!=null)Display("—","Disconnected","Check PulseLink.exe and your connection");
-        await Task.Delay(15000);
-        if(!closed&&link==null)StartLink();
+        Recover();
     }
     async void Poll(){
-        if(paused)return;
-        if(url==null){Open(true);return;}if(busy)return;
-        if(local==null){ageTimer.Stop();Caption(value,"—");Caption(status,"Waiting for network");Caption(age,"Tailscale");UpdateTray();return;}
+        if(paused||closed)return;
+        if(url==null){Open(true);return;}
+        if(busy)return;
+        if(local==null){
+            if(link==null && !retry.IsEnabled)StartLink();
+            return;
+        }
+        retry.Stop();
         int g=++generation;busy=true;
-        if(value.Text=="—"){Caption(status,"Refreshing…");Caption(age,"Tailscale");UpdateTray();}
+        if(!interrupted && value.Text=="—"){Caption(status,"Refreshing…");Caption(age,"Tailscale");UpdateTray();}
         try{
             await link.StandardInput.WriteLineAsync(g+" "+url);
             await Task.Delay(17000);
             if(!closed&&busy&&generation==g){
-                busy=false;Display("—","No response","Check your network and the phone app");
+                busy=false;Recover();
                 if(link!=null&&!link.HasExited)link.Kill();
             }
-        }catch{if(!closed&&generation==g){busy=false;Display("—","Disconnected","Check PulseLink.exe and your connection");}}
+        }catch{if(!closed&&generation==g){busy=false;Recover();}}
     }
     void Receive(string line){
         busy=false;
+        if(line=="ERR OFFLINE"){Recover();return;}
+        CancelRetry();
         if(!line.StartsWith("DATA ")){
+            Caption(route,"Tailscale");
             Display("—","No reading",line=="ERR DENIED"?"Check desktop pairing":line=="ERR PEER"?"Check the IP and Tailscale account":line=="ERR SENSOR"?"Check xDrip Web Service":"Check your network and the phone app");return;
         }
         try{

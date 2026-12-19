@@ -29,6 +29,8 @@ func TestNetwork(t *testing.T) {
 	defer ctl.HTTPTestServer.Close()
 	phone := &tsnet.Server{Dir: t.TempDir(), Hostname: "glucopulse-phone", ControlURL: ctl.HTTPTestServer.URL, UserLogf: logger.Discard}
 	pc := &tsnet.Server{Dir: t.TempDir(), Hostname: "glucopulse-desktop", ControlURL: ctl.HTTPTestServer.URL, UserLogf: logger.Discard}
+	configureRoutes(phone)
+	configureRoutes(pc)
 	defer phone.Close()
 	defer pc.Close()
 	if _, err := phone.Up(ctx); err != nil {
@@ -108,6 +110,14 @@ func TestNetwork(t *testing.T) {
 	if _, status := get(other, url+path); status != "" {
 		t.Fatal("second computer", status)
 	}
+	state, err := lc.StatusWithoutPeers(ctx)
+	if err != nil || state.Self == nil || !state.Self.Online || state.BackendState != "Running" {
+		t.Fatal("missing online heartbeat")
+	}
+	state, err = lc.Status(ctx)
+	if err != nil || route(state, ip.String()) == "UNKNOWN" {
+		t.Fatal("missing active route")
+	}
 	selectComputers(false)
 	if _, status := get(c, url+path); status != "DENIED" {
 		t.Fatal("access not revoked", status)
@@ -142,5 +152,23 @@ func TestSelection(t *testing.T) {
 		if selected(file, "a", lookup) != test.a || selected(file, "b", lookup) != test.b {
 			t.Fatal(test.config)
 		}
+	}
+}
+
+func TestRoutePreference(t *testing.T) {
+	t.Setenv("GP_PHYSICAL", "0")
+	server := new(tsnet.Server)
+	configureRoutes(server)
+	if server.SystemDial != nil {
+		t.Fatal("unexpected override")
+	}
+	t.Setenv("GP_PHYSICAL", "1")
+	t.Setenv("GP_ADAPTER", "Ethernet")
+	configureRoutes(server)
+	if server.SystemDial == nil || !allowedAdapter("Ethernet") || allowedAdapter("utun4") {
+		t.Fatal("wrong network")
+	}
+	if route(nil, "100.90.10.1") != "UNKNOWN" {
+		t.Fatal("unknown route")
 	}
 }

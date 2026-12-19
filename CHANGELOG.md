@@ -1,3 +1,8 @@
+# GlucoPulse Link 1.7.0 preview
+
+- Automatic network recovery, encrypted route status and optional physical network preference. Windows and macOS label the last reading during outages. Android restarts the 20-minute idle timer after connectivity returns.
+- Автоматическое восстановление связи, отображение маршрута и выбор сети без VPN. Windows и macOS отмечают последнее показание при потере связи. Android заново отсчитывает 20 минут простоя после восстановления сети.
+
 # GlucoPulse Link 1.6.0
 
 Windows x64 binaries and source code for all platforms. / Готовая сборка Windows x64 и исходники всех платформ.

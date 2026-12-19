@@ -81,5 +81,11 @@
   "Opacity": "Непрозрачность",
   "Pin": "Закрепить",
   "Open widget": "Открыть виджет",
-  "Startup settings unavailable": "Не удалось настроить автозапуск"
+  "Startup settings unavailable": "Не удалось настроить автозапуск",
+  "Prefer a network without VPN": "Предпочитать сеть без VPN",
+  "Tailscale · local network": "Tailscale · локальная сеть",
+  "Tailscale · direct": "Tailscale · напрямую",
+  "Tailscale · relay": "Tailscale · через ретранслятор",
+  "Offline · last reading": "Нет связи · последний замер",
+  "Reconnecting…": "Восстанавливаем связь…"
 }

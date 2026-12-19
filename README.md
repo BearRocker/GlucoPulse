@@ -1,6 +1,6 @@
 # GlucoPulse Link
 
-**1.7.0 preview** · macOS & Windows · Android 1.6.0
+**1.7.0 preview** · macOS · Windows · Android
 
 [English](#english) · [Русский](#русский) · [Downloads / Скачать](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.6.0)
 
@@ -8,6 +8,12 @@
 <img height="350" src="docs/android.png" alt="Android app checking the xDrip+ link with test data"></p>
 
 ## English
+
+### Network recovery · 1.7.0 preview
+
+After a network change, the apps reconnect automatically. Failed connections retry after 3, 5, 10 and then every 30 seconds. When offline, the desktop widget labels the last reading and hides it once it is 15 minutes old. The tray shows a dash.
+
+Tailscale can connect directly over your LAN or use a relay. Both paths are encrypted. **Prefer a network without VPN** is off by default. Android tries to use an available physical network for the embedded connection. On desktops this preference covers system TCP connections only. VPN restrictions still apply.
 
 GlucoPulse Link shows the latest xDrip+ glucose reading, trend arrow and measurement time on a Mac or Windows PC. The Android app reads xDrip+ on the phone and shares the latest reading with each selected computer over [Tailscale](https://tailscale.com/docs/features/tsnet). The devices can be on different networks. The example above uses simulated data.
 
@@ -40,7 +46,7 @@ The APK is signed with the project's own key. The Mac app is ad hoc signed and h
 - On the desktop, **Settings → Disconnect from Tailscale** stops this widget’s network client and polling, including after a restart. **Connect to Tailscale** resumes with saved settings. On Android, disconnecting stops sharing with all computers. Neither action removes the device from your account.
 
 - Repeat step 4 for each computer. The phone remembers verified IPs and the selection. Uncheck a computer to deny new requests without removing its address. An existing pairing from 1.5.1 is imported automatically.
-- By default, sharing and automatic startup stop after **20 minutes without a request** from any selected computer. Sleep or loss of connectivity can trigger this. Use **Start sharing** on Android to resume, or disable the timeout for continuous use. Local xDrip+ checks do not reset the timer.
+- By default, sharing and automatic startup stop after **20 minutes without a request** from any selected computer. The timer restarts after the phone recovers connectivity. A sleeping or disconnected computer still counts as idle if the phone stays online. Use **Start sharing** on Android to resume, or disable the timeout for continuous use. Local xDrip+ checks do not reset the timer.
 - **Desktop 1.7.0** shows the reading and trend in the Mac menu bar or Windows tray. Click for a compact view, select **Pin** to keep it visible and drag the reading to reposition it. **Open widget** returns to the full window. A dash means no current reading. Minimize to keep monitoring, close to quit.
 - Choose **Light theme** or leave it off for charcoal. Set **Accent color** in desktop settings or below the Android source check. Android supports RGB sliders and hex codes.
 
@@ -64,6 +70,12 @@ The embedded Tailscale clients use their own identities. No separate Android VPN
 If **Check xDrip+** fails, check the phone's local endpoint at `http://127.0.0.1:17580/sgv.json?count=1`. An empty array means no readings are available. If pairing fails, confirm that both nodes appear in the [Tailscale device list](https://login.tailscale.com/admin/machines) under the same account. Restricted networks must allow the widget to reach the phone on TCP 18761 **inside Tailscale**. Remove an old pairing with **×** before adding its replacement. Remove lost devices from Tailscale.
 
 ## Русский
+
+### Восстановление связи · предварительная версия 1.7.0
+
+После смены сети приложения переподключаются автоматически. При неудаче они повторяют попытку через 3, 5, 10 и далее каждые 30 секунд. При потере связи виджет помечает последнее показание и скрывает его через 15 минут с момента измерения. В трее появляется прочерк.
+
+Tailscale может подключаться напрямую по локальной сети или через ретранслятор. Оба пути зашифрованы. Опция **Предпочитать сеть без VPN** по умолчанию выключена. На Android она позволяет встроенному клиенту выбрать доступную физическую сеть. На компьютере выбор касается только системных TCP-соединений. Ограничения VPN сохраняются.
 
 GlucoPulse Link показывает на Mac или ПК с Windows последнее значение глюкозы из xDrip+, стрелку тренда и время измерения. Приложение Android получает данные на телефоне и передаёт последний замер выбранным компьютерам через Tailscale. Телефон и компьютер могут находиться в разных сетях. На иллюстрации выше показаны тестовые данные.
 
@@ -96,7 +108,7 @@ APK подписан ключом проекта. У версии для Mac л�
 - На компьютере выберите **Настройки → Отключиться от Tailscale**. Виджет остановит свой сетевой модуль и опрос до ручного подключения, даже после перезапуска. Для возврата нажмите **Подключить Tailscale**. На телефоне отключение останавливает передачу всем компьютерам. Привязка устройств к аккаунту сохраняется.
 
 - Повторите шаг 4 для каждого компьютера. Телефон запоминает проверенные IP и галочки. Снимите галочку, чтобы закрыть доступ для новых запросов и сохранить адрес. Привязка из 1.5.1 переносится автоматически.
-- По умолчанию через **20 минут без запросов** от выбранных компьютеров отключаются передача и её автозапуск. Это возможно при потере сети или переходе компьютера в сон. Для возобновления нажмите **Включить передачу** на телефоне. Если нужна непрерывная работа, отключите таймер. Локальная проверка xDrip+ таймер не сбрасывает.
+- По умолчанию через **20 минут без запросов** от выбранных компьютеров отключаются передача и её автозапуск. После восстановления связи на телефоне отсчёт начинается заново. Если телефон в сети, а компьютер спит или отключён, время простоя учитывается. Для возобновления нажмите **Включить передачу** на телефоне. Если нужна непрерывная работа, отключите таймер. Локальная проверка xDrip+ таймер не сбрасывает.
 - **Виджет 1.7.0** показывает значение и тренд в строке меню Mac и трее Windows. Нажмите на индикатор, чтобы открыть мини-окно. Выберите **Закрепить** и перетащите окно за показание. Кнопка **Открыть виджет** возвращает полное окно. Прочерк означает отсутствие актуальных данных. Для продолжения наблюдения сверните виджет. Закрытие основного окна завершает приложение.
 - В настройках виджета или под проверкой источника на Android включите **Светлую тему** или оставьте тёмную графитовую тему. Выберите **Цвет акцента**. На Android доступны ползунки RGB и ввод HEX.
 

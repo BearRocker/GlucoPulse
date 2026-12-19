@@ -1,3 +1,4 @@
+import Network
 import ServiceManagement
 import AppKit
 import Combine
@@ -125,7 +126,75 @@ final class Model: ObservableObject {
         }
     }
     @Published private(set) var paused=UserDefaults.standard.bool(forKey:"tailscalePaused")
+    @Published var preferPhysical=UserDefaults.standard.bool(forKey:"physical") {
+        didSet {
+            UserDefaults.standard.set(preferPhysical,forKey:"physical")
+            if !paused {restartTransport()}
+        }
+    }
+    @Published var route=""
+    private var retry:Timer?
+    private var attempt=0
+    private let delays=[3,5,10,30]
+    private var networkChange:Timer?
+    private var offline=false
+    private func cancelRetry(){
+        retry?.invalidate()
+        retry=nil
+        attempt=0
+        offline=false
+    }
+    func changedNetwork(available:Bool=true){
+        guard !paused else{return}
+        networkChange?.invalidate()
+        networkChange=Timer.scheduledTimer(withTimeInterval:0.8,repeats:false){[weak self] _ in
+            guard let self,!self.paused else{return}
+            self.ageTimer?.fire()
+            if !available {
+                self.recover()
+                return
+            }
+            if self.pending || (self.localIP.isEmpty && self.login==nil){self.restartTransport()}
+            else{self.poll()}
+        }
+    }
+    private func restartTransport(){
+        guard !paused else{return}
+        serial+=1
+        pending=false
+        try? input?.close()
+        process=nil
+        input=nil
+        localIP=""
+        login=nil
+        network="Connecting to Tailscale…"
+        route=""
+        start()
+    }
+    private func recover(){
+        guard !paused else{return}
+        route="Reconnecting…"
+        offline=true
+        if target != nil && result.name != "Stale reading" {
+            if result.value != "—" {
+                result=ResultView(name:"Offline · last reading",detail:result.detail,value:result.value)
+                let sound=last != "Disconnected" || Date().timeIntervalSince(notified)>=900
+                if sound || popup != nil {alert("Disconnected",route,sound:sound)}
+                if sound {notified=Date()}
+                last="Disconnected"
+            }else{show(ResultView(name:"Disconnected",detail:route))}
+        }
+        guard retry==nil else{return}
+        let delay=delays[attempt]
+        attempt=min(attempt+1,delays.count-1)
+        retry=Timer.scheduledTimer(withTimeInterval:Double(delay),repeats:false){[weak self] _ in
+            guard let self,!self.paused else{return}
+            self.retry=nil
+            if self.process==nil {self.start()} else {self.poll()}
+        }
+    }
     func disconnect(){
+        cancelRetry();networkChange?.invalidate();route=""
         paused=true
         UserDefaults.standard.set(true,forKey:"tailscalePaused")
         timer?.invalidate();ageTimer?.invalidate()
@@ -233,6 +302,7 @@ final class Model: ObservableObject {
         limits=String(format:"Thresholds   %.1f  –  %.1f   mmol/L",l,h)
         if restoreOnly {return}
         for (k,v) in ["ip":ip,"low":low,"high":high]{UserDefaults.standard.set(v,forKey:k)}
+        cancelRetry()
         ageTimer?.invalidate();result=ResultView(name:"Refreshing…",detail:"Tailscale");pending=false;dismiss()
         last="";error="";editing=false
         if paused {connect()} else {schedule()}
@@ -242,9 +312,18 @@ final class Model: ObservableObject {
         guard !paused,process == nil else{return}
         let p=Process(), reader=Pipe(), writer=Pipe()
         p.executableURL=Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("PulseLink")
+        if preferPhysical {
+            var environment=ProcessInfo.processInfo.environment
+            environment["GP_PHYSICAL"]="1"
+            p.environment=environment
+        }
         p.standardOutput=reader;p.standardInput=writer;p.standardError=FileHandle.nullDevice
-        do{try p.run()}catch{network="Could not launch PulseLink";return}
+        do{try p.run()}catch{network="Could not launch PulseLink";recover();return}
         process=p;input=writer.fileHandleForWriting
+        DispatchQueue.main.asyncAfter(deadline:.now()+20){[weak self,weak p] in
+            guard let self,let p,self.process===p,self.localIP.isEmpty,self.login==nil else{return}
+            if p.isRunning {p.terminate()}
+        }
         DispatchQueue.global().async{
             var buffer=Data()
             while true {
@@ -259,10 +338,9 @@ final class Model: ObservableObject {
             }
             DispatchQueue.main.async{
                 guard self.process===p else{return}
-                self.ageTimer?.invalidate();self.process=nil;self.input=nil;self.pending=false;self.localIP="";self.login=nil
-                self.network="Tailscale offline. Retrying in 15 seconds"
-                if self.target != nil{self.show(ResultView(name:"Disconnected",detail:self.network))}
-                DispatchQueue.main.asyncAfter(deadline:.now()+15){self.start()}
+                self.process=nil;self.input=nil;self.pending=false;self.localIP="";self.login=nil
+                self.network="Reconnecting…"
+                self.recover()
             }
         }
     }
@@ -276,9 +354,17 @@ final class Model: ObservableObject {
             else{result=ResultView(name:"Connect your phone",detail:"")}
             return
         }
+        if line.hasPrefix("ROUTE \(serial) ") {
+            let code=String(line.split(separator:" ").last ?? "")
+            route=["LAN":"Tailscale · local network","DIRECT":"Tailscale · direct","RELAY":"Tailscale · relay"][code] ?? "Tailscale"
+            return
+        }
         guard pending,line.hasPrefix("\(serial) ") else{return}
         pending=false
         let body=String(line.dropFirst(String(serial).count+1))
+        if body=="ERR OFFLINE" {recover();return}
+        cancelRetry()
+        route="Tailscale"
         ageTimer?.invalidate()
         if body.hasPrefix("DATA "){
             let data=Data(body.dropFirst(5).utf8)
@@ -288,7 +374,10 @@ final class Model: ObservableObject {
                 let clock=Timer(timeInterval:15,repeats:true){[weak self] t in
                     guard let self,let current=try? decode(data,low:self.a,high:self.b) else{t.invalidate();return}
                     if current.value=="—"{t.invalidate();self.show(current)}
-                    else if current.detail != self.result.detail {self.show(current)}
+                    else if current.detail != self.result.detail {
+                        if self.offline {self.result.detail=current.detail}
+                        else {self.show(current)}
+                    }
                 }
                 ageTimer=clock
                 RunLoop.main.add(clock,forMode:.common)
@@ -302,16 +391,17 @@ final class Model: ObservableObject {
         guard !paused,let ip=target else{return}
         guard !pending else{return}
         guard !localIP.isEmpty,let input=input else{
-            result=ResultView(name:"Waiting for network",detail:network)
+            if !offline && result.value=="—" {result=ResultView(name:"Waiting for network",detail:network)}
             return
         }
+        retry?.invalidate();retry=nil
         serial+=1;let id=serial;pending=true
-        if result.value=="—"{result=ResultView(name:"Refreshing…",detail:"Tailscale")}
+        if !offline && result.value=="—"{result=ResultView(name:"Refreshing…",detail:"Tailscale")}
         do{try input.write(contentsOf:Data("\(id) \(ip)\n".utf8))}
-        catch{pending=false;show(ResultView(name:"Disconnected",detail:"Restart the widget"));return}
+        catch{pending=false;process?.terminate();recover();return}
         DispatchQueue.main.asyncAfter(deadline:.now()+17){
             if self.pending && self.serial==id{
-                self.pending=false;self.show(ResultView(name:"No response",detail:"Check your network and the phone app"))
+                self.pending=false;self.recover()
                 self.process?.terminate()
             }
         }
@@ -409,6 +499,8 @@ struct Widget:View {
                         Button(m.tr("Disconnect from Tailscale"),action:m.disconnect)
                     }
                 }
+                Toggle(m.tr("Prefer a network without VPN"),isOn:$m.preferPhysical)
+                if !m.route.isEmpty {Text(m.tr(m.route)).font(.callout).foregroundColor(.secondary)}
                 Divider()
                 Picker(m.tr("Language"),selection:$m.language){
                     Text("Русский").tag("ru")
@@ -440,7 +532,7 @@ struct Widget:View {
                 Button(action:{m.apply()}){Text(m.tr("Save and connect")).frame(maxWidth:.infinity).foregroundColor(m.ink).padding(.vertical,7).background(m.accent,in:RoundedRectangle(cornerRadius:8)).contentShape(Rectangle())}.buttonStyle(.plain)
                 Text(m.tr("Keep xDrip+ alerts enabled on your phone")).font(.caption)
             }
-        }.textFieldStyle(.roundedBorder).padding(18).frame(width:400,height:m.editing ? 498:300).background(m.bg).environment(\.colorScheme,m.light ? .light:.dark)
+        }.textFieldStyle(.roundedBorder).padding(18).frame(width:400,height:m.editing ? 550:300).background(m.bg).environment(\.colorScheme,m.light ? .light:.dark)
     }
 }
 final class MiniPanel:NSPanel {
@@ -477,6 +569,7 @@ struct MiniReading:View {
 
 final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     let model=Model()
+    private let pathMonitor=NWPathMonitor()
     var win:NSWindow!
     var item:NSStatusItem!
     var observers=Set<AnyCancellable>()
@@ -523,14 +616,14 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         model.$result.combineLatest(model.$language).receive(on:RunLoop.main).sink{[weak self] pair in
             guard let self else{return}
             let r=pair.0
-            self.item.button?.title=r.value
+            self.item.button?.title=r.name=="Offline · last reading" ? "—":r.value
             self.item.button?.toolTip="GlucoPulse · "+self.model.tr(r.name)+"  "+self.model.tr(r.detail)
         }.store(in:&observers)
         // @Published emits in willSet. Resizing synchronously renders the previous page.
         model.$editing.removeDuplicates().receive(on:DispatchQueue.main).sink{[weak self] editing in
             guard let w=self?.win,self?.model.editing==editing else{return}
             var f=w.frame
-            let height=w.frameRect(forContentRect:NSRect(x:0,y:0,width:400,height:editing ? 498:300)).height
+            let height=w.frameRect(forContentRect:NSRect(x:0,y:0,width:400,height:editing ? 550:300)).height
             f.origin.y=f.maxY-height; f.size.height=height
             w.setFrame(w.constrainFrameRect(f,to:w.screen),display:true)
         }.store(in:&observers)
@@ -555,7 +648,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     func setupWindow(){
         let host=NSHostingView(rootView:Widget(m:model))
         host.sizingOptions = []
-        win=NSWindow(contentRect:NSRect(x:0,y:0,width:400,height:498),
+        win=NSWindow(contentRect:NSRect(x:0,y:0,width:400,height:550),
                      styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
         win.isReleasedWhenClosed=false
         win.contentView=host
@@ -596,6 +689,16 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
             return nil
         }
         let previousPause=UserDefaults.standard.bool(forKey:"tailscalePaused")
+        model.a=4;model.b=10
+        model.result=ResultView(name:"In range",detail:"10:42",value:"6.2 →",normal:true)
+        model.target="100.64.0.1"
+        model.pending=true
+        model.receive("\(model.serial) ERR OFFLINE")
+        precondition(model.result.name=="Offline · last reading" && model.result.value=="6.2 →")
+        model.pending=true
+        model.receive("\(model.serial) DATA [{\"sgv\":108,\"direction\":\"Flat\",\"date\":\(Int(Date().timeIntervalSince1970)*1000)}]")
+        precondition(model.result.normal && model.result.value=="6.0 →")
+        model.target=nil
         model.disconnect()
         let restored=Model()
         restored.ip="100.90.10.1";restored.low="4";restored.high="10"
@@ -607,7 +710,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         precondition(model.paused && model.process==nil && model.result.value=="—")
         var count=0
         Timer.scheduledTimer(withTimeInterval:0.12,repeats:true){timer in
-            precondition(self.win.contentView!.bounds.size == NSSize(width:400,height:self.model.editing ? 498:300))
+            precondition(self.win.contentView!.bounds.size == NSSize(width:400,height:self.model.editing ? 550:300))
             let button=navigation(self.win.contentView!)!
             let before=self.model.editing
             precondition(button.title==self.model.tr(before ? "Back":"Settings"))
@@ -646,6 +749,10 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         #else
         signal(SIGPIPE,SIG_IGN)
+        pathMonitor.pathUpdateHandler={ [weak self] path in
+            self?.model.changedNetwork(available:path.status != .unsatisfied)
+        }
+        pathMonitor.start(queue:.main)
         if model.paused {
             model.disconnect()
             model.editing=model.ip.isEmpty
@@ -659,7 +766,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         NSApp.activate(ignoringOtherApps:true)
         #endif
-        NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows();self?.model.poll()}
+        NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows();self?.model.changedNetwork()}
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
 }

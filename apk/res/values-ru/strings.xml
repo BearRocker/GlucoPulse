@@ -5,7 +5,7 @@
     <string name="connecting">"Подключение к Tailscale…"</string>
     <string name="checking">"Проверка компьютера…"</string>
     <string name="failed">"Не удалось запустить модуль ARM64"</string>
-    <string name="retry">"Нет связи. Повтор через 15 секунд"</string>
+    <string name="retry">"Нет связи. Повторное подключение…"</string>
     <string name="sign_in">"Войти в Tailscale"</string>
     <string name="checking_pair">"Проверка привязки…"</string>
     <string name="enter_address">"Укажите адрес компьютера"</string>
@@ -48,4 +48,9 @@
     <string name="red">"Красный"</string>
     <string name="green">"Зелёный"</string>
     <string name="blue">"Синий"</string>
+    <string name="physical">"Предпочитать сеть без VPN"</string>
+    <string name="recovering">"Подключение · таймер на паузе"</string>
+    <string name="underlying">"Tailscale · физическая сеть"</string>
+    <string name="system_route">"Tailscale · системный маршрут"</string>
+    <string name="request_age">"Последний запрос %1$d с назад"</string>
 </resources>

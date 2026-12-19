@@ -17,7 +17,7 @@ import org.json.*;
 public final class MainActivity extends Activity {
     private int BG=0xff18181b,CARD=0xff242427,SOFT=0xffc4c4ca,MINT=0xff56e4bc,WHITE=0xfffafafa,ORANGE=0xffffbb7e;
     private LinearLayout root;
-    private TextView status,address,detail,sensor,help;
+    private TextView status,address,detail,sensor,help,route;
     private EditText ip;
     private Button start,login,pair;
     private LinearLayout computers;
@@ -193,6 +193,7 @@ public final class MainActivity extends Activity {
         status=label(net,"",18,WHITE,true,0);
         address=label(net,"",17,MINT,true,8);address.setTextIsSelectable(true);
         detail=label(net,"",14,SOFT,false,7);
+        route=label(net,"",13,SOFT,false,6);
         login=button(net,getString(R.string.sign_in),true,v->{
             String link=LinkService.login;
             if(link.startsWith("https://login.tailscale.com/")){
@@ -211,7 +212,17 @@ public final class MainActivity extends Activity {
         Switch idle=add(net,new Switch(this),8,-1);
         idle.setMinHeight(dp(48));idle.setText(R.string.idle);idle.setTextColor(WHITE);
         idle.setChecked(prefs.getBoolean("autoStop",true));
-        idle.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("autoStop",checked).apply());
+        idle.setOnCheckedChangeListener((v,checked)->{
+            prefs.edit().putBoolean("autoStop",checked).apply();
+            if(LinkService.running)command("timer",null);
+        });
+        Switch prefer=add(net,new Switch(this),4,-1);
+        prefer.setMinHeight(dp(48));prefer.setText(R.string.physical);prefer.setTextColor(WHITE);
+        prefer.setChecked(prefs.getBoolean("physical",false));
+        prefer.setOnCheckedChangeListener((v,checked)->{
+            prefs.edit().putBoolean("physical",checked).apply();
+            if(LinkService.running)command(LinkService.REFRESH,null);
+        });
         LinearLayout devices=card();
         label(devices,getString(R.string.devices),18,WHITE,true,0);
         computers=add(devices,new LinearLayout(this),4,-1);computers.setOrientation(LinearLayout.VERTICAL);
@@ -288,6 +299,17 @@ public final class MainActivity extends Activity {
         boolean on=LinkService.running,ready=LinkService.text==R.string.enabled,wait=LinkService.waiting;
         String current=LinkService.text+"|"+LinkService.phone+"|"+revision+"|"+on+"|"+wait+"|"+LinkService.login.isEmpty();
         ui.postDelayed(this,800);
+        route.setVisibility(on?View.VISIBLE:View.GONE);
+        if(on){
+            String network=getString(LinkService.recovering?
+                (prefs.getBoolean("autoStop",true)?R.string.recovering:R.string.connecting):
+                LinkService.physical?R.string.underlying:R.string.system_route);
+            if(LinkService.lastRequest>0){
+                long seconds=(SystemClock.elapsedRealtime()-LinkService.lastRequest)/1000;
+                network+="\n"+getString(R.string.request_age,seconds);
+            }
+            route.setText(network);
+        }
         if(current.equals(previous))return;
         previous=current;
         status.setText(!on&&prefs.getBoolean("idle",false)?R.string.stopped:LinkService.text);status.setTextColor(ready?MINT:WHITE);

@@ -5,7 +5,7 @@
     <string name="connecting">"Connecting to Tailscale…"</string>
     <string name="checking">"Checking computer…"</string>
     <string name="failed">"Could not start the ARM64 module"</string>
-    <string name="retry">"Disconnected. Retrying in 15 seconds"</string>
+    <string name="retry">"Disconnected. Retrying…"</string>
     <string name="sign_in">"Sign in to Tailscale"</string>
     <string name="checking_pair">"Checking pairing…"</string>
     <string name="enter_address">"Enter your computer’s address"</string>
@@ -48,4 +48,9 @@
     <string name="red">"Red"</string>
     <string name="green">"Green"</string>
     <string name="blue">"Blue"</string>
+    <string name="physical">"Prefer a network without VPN"</string>
+    <string name="recovering">"Reconnecting · idle timer paused"</string>
+    <string name="underlying">"Tailscale · physical network"</string>
+    <string name="system_route">"Tailscale · system route"</string>
+    <string name="request_age">"Last request %1$d s ago"</string>
 </resources>

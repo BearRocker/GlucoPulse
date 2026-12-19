@@ -135,6 +135,27 @@ func serve(s *tsnet.Server, dir string) error {
 	defer l.Close()
 	c := client(nil)
 	fmt.Println("READY")
+	monitor, cancelMonitor := context.WithCancel(context.Background())
+	defer cancelMonitor()
+	go func() {
+		tick := time.NewTicker(10 * time.Second)
+		defer tick.Stop()
+		for {
+			ctx, cancel := context.WithTimeout(monitor, 3*time.Second)
+			st, err := lc.StatusWithoutPeers(ctx)
+			cancel()
+			if err == nil && st.Self != nil && st.Self.Online && st.BackendState == "Running" {
+				fmt.Println("ONLINE")
+			} else {
+				fmt.Println("RECOVERING")
+			}
+			select {
+			case <-monitor.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}()
 	go func() {
 		sc := bufio.NewScanner(os.Stdin)
 		for sc.Scan() {
@@ -185,6 +206,7 @@ func run() error {
 			}
 		}
 	}}
+	configureRoutes(s)
 	defer s.Close()
 	commands := make(chan string, 1)
 	if !phone {
@@ -228,7 +250,11 @@ func run() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		st, err := lc.Status(ctx)
 		cancel()
-		if err != nil || peer(st, ip) == "" {
+		if err != nil || st.BackendState != "Running" {
+			fmt.Println(tag, "ERR OFFLINE")
+			continue
+		}
+		if peer(st, ip) == "" {
 			fmt.Println(tag, "ERR PEER")
 			continue
 		}
@@ -237,6 +263,12 @@ func run() error {
 			fmt.Println(tag, "ERR", status)
 		} else {
 			fmt.Println(tag, "DATA", string(data))
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			current, err := lc.Status(ctx)
+			cancel()
+			if err == nil {
+				fmt.Println("ROUTE", tag, route(current, ip))
+			}
 		}
 	}
 	return nil

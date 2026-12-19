@@ -3,6 +3,7 @@ package local.glucopulse.link;
 import android.app.*;
 import android.content.*;
 import android.os.*;
+import android.net.ConnectivityManager;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
@@ -17,20 +18,54 @@ public final class LinkService extends Service {
     static volatile int text=R.string.off;
     static volatile String login="", phone="";
     static volatile boolean running, waiting;
-    private static volatile java.lang.Process child;
+    private volatile java.lang.Process child;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile long generation;
     private final Handler idle=new Handler(Looper.getMainLooper());
-    private long lastRequest;
+    private final IdleTimer clock = new IdleTimer();
+    private LinkNetworks networks;
+    private static final long[] DELAYS = {3000,5000,10000,30000};
+    private int attempts;
+    private long boundNetwork, failedNetwork, unhealthySince;
+    static long lastRequest;
+    static boolean recovering, physical;
+    private boolean preferPhysical() {
+        return getSharedPreferences("link",0).getBoolean("physical",false);
+    }
+    private long selectedNetwork() {
+        long candidate = networks.candidate();
+        return preferPhysical() && candidate != failedNetwork ? candidate : 0;
+    }
+    private final Runnable reconnect = () -> {
+        if (!running) return;
+        if (boundNetwork != selectedNetwork() || (login.isEmpty() && recovering && networks.ready() && waiting))
+            launch();
+    };
+    private void networkChanged() {
+        if (!running) return;
+        failedNetwork = 0;
+        clock.suspend();
+        recovering = true;
+        idle.removeCallbacks(reconnect);
+        idle.postDelayed(reconnect,1200);
+    }
     private final Runnable timeout=new Runnable(){
         public void run(){
             SharedPreferences prefs=getSharedPreferences("link",0);
-            long silence=SystemClock.elapsedRealtime()-lastRequest;
-            if(prefs.getBoolean("autoStop",true) && silence>=20*60_000L){
+            long now=SystemClock.elapsedRealtime();
+            if (!clock.healthy(now)) {
+                recovering = true;
+                if (unhealthySince == 0) unhealthySince = now;
+                if (now-unhealthySince >= 45_000 && login.isEmpty() && networks.ready()) {
+                    failedNetwork = boundNetwork;
+                    launch();
+                }
+            }
+            if(prefs.getBoolean("autoStop",true) && (networks.ready() || boundNetwork!=0) && clock.expired(now)){
                 prefs.edit().putBoolean("enabled",false).putBoolean("idle",true).apply();
                 stopSelf();
-            }else idle.postDelayed(this,15000);
+            }else idle.postDelayed(this,5000);
         }
     };
     private void refreshSelection(){
@@ -72,15 +107,21 @@ public final class LinkService extends Service {
             prefs.edit().putBoolean("enabled",false).apply();
             stopSelf();return START_NOT_STICKY;
         }
+        if("timer".equals(action) && running){
+            clock.suspend();
+            return START_STICKY;
+        }
         if(REFRESH.equals(action)&&running){
+            if (boundNetwork != selectedNetwork()) networkChanged();
             refreshSelection();updateChannel();nm.notify(17,note());return START_STICKY;
         }
-        if(REFRESH.equals(action))return START_NOT_STICKY;
+        if(REFRESH.equals(action)||"timer".equals(action)){stopSelf();return START_NOT_STICKY;}
         if(!running){
             text=R.string.connecting;
             startForeground(17,note());running=true;
-            lastRequest=SystemClock.elapsedRealtime();
-            idle.postDelayed(timeout,15000);
+            networks=new LinkNetworks(getSystemService(ConnectivityManager.class),idle,this::networkChanged);
+            networks.start();
+            idle.postDelayed(timeout,5000);
             launch();
         }
         if(PAIR.equals(action)&&waiting){
@@ -98,17 +139,24 @@ public final class LinkService extends Service {
     }
     private void launch(){
         long n=++generation;
+        clock.suspend();
+        recovering=true;
+        unhealthySince=SystemClock.elapsedRealtime();
+        final long handle=selectedNetwork();
+        boundNetwork=handle;
+        physical=handle!=0;
         ui.removeCallbacksAndMessages(null);
         waiting=false;login="";phone="";
         state(R.string.connecting);
         java.lang.Process old=child;if(old!=null)old.destroy();
 
-        worker.execute(()->runLink(n));
+        worker.execute(()->runLink(n,handle));
     }
-    private void runLink(long n){
+    private void runLink(long n,long handle){
         File executable=new File(getApplicationInfo().nativeLibraryDir,"libpulse.so");
         ProcessBuilder b=new ProcessBuilder(executable.getAbsolutePath());
         File home=getFilesDir();
+        if(handle!=0)b.environment().put("GP_NETWORK",Long.toUnsignedString(handle));
         b.directory(home);b.redirectErrorStream(true);
         b.environment().put("HOME",home.getAbsolutePath());
         b.environment().put("XDG_CONFIG_HOME",home.getAbsolutePath());
@@ -130,8 +178,13 @@ public final class LinkService extends Service {
         ui.post(()->{
             if(n!=generation)return;
             waiting=false;login="";
+            clock.suspend();
+            recovering=true;
+            if(boundNetwork!=0)failedNetwork=boundNetwork;
             state(broken?R.string.failed:R.string.retry);
-            ui.postDelayed(()->{if(generation==n)launch();},15000);
+            long delay=DELAYS[attempts];
+            attempts=Math.min(attempts+1,DELAYS.length-1);
+            ui.postDelayed(()->{if(generation==n)launch();},delay);
         });
     }
     private void handle(String msg){
@@ -141,8 +194,23 @@ public final class LinkService extends Service {
             login="";phone=msg.substring(3);state(R.string.checking_pair);
         }else if(msg.equals("READY")){
             waiting=true;refreshSelection();state(text);
+        }else if(msg.equals("FALLBACK")){
+            failedNetwork=boundNetwork;
+            boundNetwork=0;
+            physical=false;
+        }else if(msg.equals("ONLINE")){
+            attempts=0;
+            unhealthySince=0;
+            recovering=false;
+            if(networks.ready() || boundNetwork!=0)clock.online(SystemClock.elapsedRealtime());
+            else recovering=true;
+        }else if(msg.equals("RECOVERING")){
+            recovering=true;
+            clock.suspend();
         }else if(msg.equals("REQUEST")){
             lastRequest=SystemClock.elapsedRealtime();
+            clock.request(lastRequest);
+            recovering=false;
         }else if(msg.startsWith("VERIFIED ")){
             waiting=true;
             try{
@@ -158,7 +226,10 @@ public final class LinkService extends Service {
         }
     }
     @Override public void onDestroy(){
-        idle.removeCallbacks(timeout);generation++;running=false;waiting=false;
+        generation++;running=false;waiting=false;
+        if(networks!=null)networks.close();
+        idle.removeCallbacksAndMessages(null);
+        lastRequest=0;recovering=false;physical=false;
         text=R.string.off;login="";phone="";
         ui.removeCallbacksAndMessages(null);
         java.lang.Process p=child;if(p!=null)p.destroy();
