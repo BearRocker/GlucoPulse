@@ -129,6 +129,7 @@ final class Model: ObservableObject {
     @Published var preferPhysical=UserDefaults.standard.bool(forKey:"physical") {
         didSet {
             UserDefaults.standard.set(preferPhysical,forKey:"physical")
+            systemFallback=false
             if !paused {restartTransport()}
         }
     }
@@ -138,6 +139,13 @@ final class Model: ObservableObject {
     private let delays=[3,5,10,30]
     private var networkChange:Timer?
     private var offline=false
+    private var systemFallback=false
+    private var usesPhysical:Bool { preferPhysical && !systemFallback }
+    private func trace(_ event:String){
+        guard CommandLine.arguments.contains("--transport-status") else{return}
+        // Never log addresses, login URLs, response bodies or glucose values.
+        FileHandle.standardError.write(Data((event+"\n").utf8))
+    }
     private func cancelRetry(){
         retry?.invalidate()
         retry=nil
@@ -154,12 +162,14 @@ final class Model: ObservableObject {
                 self.recover()
                 return
             }
-            if self.pending || (self.localIP.isEmpty && self.login==nil){self.restartTransport()}
-            else{self.poll()}
+            guard self.login==nil else{return}
+            self.systemFallback=false
+            self.restartTransport()
         }
     }
     private func restartTransport(){
         guard !paused else{return}
+        retry?.invalidate();retry=nil
         serial+=1
         pending=false
         try? input?.close()
@@ -190,7 +200,14 @@ final class Model: ObservableObject {
         retry=Timer.scheduledTimer(withTimeInterval:Double(delay),repeats:false){[weak self] _ in
             guard let self,!self.paused else{return}
             self.retry=nil
-            if self.process==nil {self.start()} else {self.poll()}
+            if self.usesPhysical {
+                // A failed bound socket can persist across polls. Recreate tsnet
+                // with macOS routing for both UDP and relay connections.
+                self.systemFallback=true
+                self.restartTransport()
+            } else if self.process==nil {self.start()}
+            else if self.attempt==2 && self.login==nil {self.restartTransport()}
+            else {self.poll()}
         }
     }
     func disconnect(){
@@ -312,11 +329,10 @@ final class Model: ObservableObject {
         guard !paused,process == nil else{return}
         let p=Process(), reader=Pipe(), writer=Pipe()
         p.executableURL=Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("PulseLink")
-        if preferPhysical {
-            var environment=ProcessInfo.processInfo.environment
-            environment["GP_PHYSICAL"]="1"
-            p.environment=environment
-        }
+        var environment=ProcessInfo.processInfo.environment
+        environment["GP_PHYSICAL"]=usesPhysical ? "1":"0"
+        p.environment=environment
+        trace(usesPhysical ? "physical":"system")
         p.standardOutput=reader;p.standardInput=writer;p.standardError=FileHandle.nullDevice
         do{try p.run()}catch{network="Could not launch PulseLink";recover();return}
         process=p;input=writer.fileHandleForWriting
@@ -349,6 +365,7 @@ final class Model: ObservableObject {
             login=url;network="Sign in to Tailscale";result=ResultView(name:network,detail:"");return
         }
         if line.hasPrefix("IP "){
+            trace("connected")
             localIP=String(line.dropFirst(3));login=nil;network="This Mac  "+localIP
             if target != nil{poll()}
             else{result=ResultView(name:"Connect your phone",detail:"")}
@@ -356,12 +373,14 @@ final class Model: ObservableObject {
         }
         if line.hasPrefix("ROUTE \(serial) ") {
             let code=String(line.split(separator:" ").last ?? "")
+            trace(["LAN","DIRECT","RELAY"].contains(code) ? code:"unknown path")
             route=["LAN":"Tailscale · local network","DIRECT":"Tailscale · direct","RELAY":"Tailscale · relay"][code] ?? "Tailscale"
             return
         }
         guard pending,line.hasPrefix("\(serial) ") else{return}
         pending=false
         let body=String(line.dropFirst(String(serial).count+1))
+        trace(body.hasPrefix("DATA ") ? "response received" : "request failed")
         if body=="ERR OFFLINE" {recover();return}
         cancelRetry()
         route="Tailscale"
@@ -749,7 +768,9 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         #else
         signal(SIGPIPE,SIG_IGN)
+        var initialPath=true
         pathMonitor.pathUpdateHandler={ [weak self] path in
+            if initialPath {initialPath=false;return}
             self?.model.changedNetwork(available:path.status != .unsatisfied)
         }
         pathMonitor.start(queue:.main)

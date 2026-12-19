@@ -13,7 +13,7 @@
 
 After a network change, the apps reconnect automatically. Failed connections retry after 3, 5, 10 and then every 30 seconds. When offline, the desktop widget labels the last reading and hides it once it is 15 minutes old. The tray shows a dash.
 
-Tailscale can connect directly over your LAN or use a relay. Both paths are encrypted. **Prefer a network without VPN** is off by default. Android tries to use an available physical network for the embedded connection. On desktops this preference covers system TCP connections only. VPN restrictions still apply.
+Tailscale can connect directly over your LAN or use a relay. Both paths are encrypted. **Prefer a network without VPN** is off by default. Android tries to use an available physical network for the embedded connection. On macOS, if the physical connection fails, the app retries over the system route, which may use your VPN. On Windows this preference covers system TCP connections only. VPN restrictions still apply.
 
 GlucoPulse Link shows the latest xDrip+ glucose reading, trend arrow and measurement time on a Mac or Windows PC. The Android app reads xDrip+ on the phone and shares the latest reading with each selected computer over [Tailscale](https://tailscale.com/docs/features/tsnet). The devices can be on different networks. The example above uses simulated data.
 
@@ -75,7 +75,7 @@ If **Check xDrip+** fails, check the phone's local endpoint at `http://127.0.0.1
 
 После смены сети приложения переподключаются автоматически. При неудаче они повторяют попытку через 3, 5, 10 и далее каждые 30 секунд. При потере связи виджет помечает последнее показание и скрывает его через 15 минут с момента измерения. В трее появляется прочерк.
 
-Tailscale может подключаться напрямую по локальной сети или через ретранслятор. Оба пути зашифрованы. Опция **Предпочитать сеть без VPN** по умолчанию выключена. На Android она позволяет встроенному клиенту выбрать доступную физическую сеть. На компьютере выбор касается только системных TCP-соединений. Ограничения VPN сохраняются.
+Tailscale может подключаться напрямую по локальной сети или через ретранслятор. Оба пути зашифрованы. Опция **Предпочитать сеть без VPN** по умолчанию выключена. На Android она позволяет встроенному клиенту выбрать доступную физическую сеть. На macOS при сбое связи через физический интерфейс приложение повторяет попытку по системному маршруту, который может проходить через VPN. На Windows выбор касается только системных TCP-соединений. Ограничения VPN сохраняются.
 
 GlucoPulse Link показывает на Mac или ПК с Windows последнее значение глюкозы из xDrip+, стрелку тренда и время измерения. Приложение Android получает данные на телефоне и передаёт последний замер выбранным компьютерам через Tailscale. Телефон и компьютер могут находиться в разных сетях. На иллюстрации выше показаны тестовые данные.
 
