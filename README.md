@@ -1,10 +1,8 @@
-# GlucoPulse Link 1.7.0 · Preview
+# GlucoPulse Link 1.7.0
 
-[Русский](#русский) · [English](#english) · [Релизы / Releases](https://github.com/BearRocker/GlucoPulse/releases)
+[Русский](#русский) · [English](#english) · [Релиз / Release 1.7.0](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.7.0)
 
-**1.7.0 — предварительная версия.** На странице релизов пока опубликована 1.6.0. Для этой инструкции нужны сборки 1.7.0.
-
-**1.7.0 is a preview.** The published release is still 1.6.0. This guide describes the 1.7.0 builds.
+**Скачать / Download** · [Windows x64 · EXE](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe) · [macOS · ZIP](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-macOS.zip) · [Android ARM64 · APK](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Link.apk) · [SHA-256](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/SHA256SUMS.txt)
 
 ## Русский
 
@@ -24,11 +22,11 @@ GlucoPulse Link показывает на компьютере последне�
 
 | Где открыть | Какой файл выбрать |
 | --- | --- |
-| Телефон с Android 8 или новее (ARM64) | `GlucoPulse-Link.apk` |
-| Компьютер с Windows 10 или 11 (x64) | **`GlucoPulse-Setup.exe`** |
-| Mac с macOS 13 или новее (Intel или Apple Silicon) | `GlucoPulse-macOS.zip` |
+| Телефон с Android 8 или новее (ARM64) | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Link.apk) |
+| Компьютер с Windows 10 или 11 (x64) | [GlucoPulse-Setup.exe](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe) |
+| Mac с macOS 13 или новее (Intel или Apple Silicon) | [GlucoPulse-macOS.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-macOS.zip) |
 
-**Где взять файлы.** Если вам уже передали сборку 1.7.0, начните с телефона. На [странице выпусков](https://github.com/BearRocker/GlucoPulse/releases) файлы появятся в разделе **Assets** под заголовком **1.7.0** после публикации. Пока там доступна [предыдущая версия 1.6.0](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.6.0) без нового установщика. Файлы **Source code** для установки не нужны.
+Если GitHub открыл [страницу выпуска](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.7.0), найдите нужный файл в **Assets**. Файлы **Source code** для установки не нужны.
 
 #### Сначала на телефоне
 
@@ -56,7 +54,7 @@ GlucoPulse Link показывает на компьютере последне�
 <details>
 <summary>Windows или Mac предупреждает о неизвестном разработчике</summary>
 
-В предварительной версии Windows используется самоподписанный сертификат проекта. На Mac подпись локальная, приложение не проходило нотариальную проверку Apple. Система может не подтвердить издателя. Проверьте происхождение файла. Если оно вызывает сомнения или система сообщает о вредоносной программе, остановите установку. Не отключайте защиту компьютера и не добавляйте сертификат в доверенные.
+Для Windows используется самоподписанный сертификат проекта. На Mac подпись локальная, приложение не проходило нотариальную проверку Apple. Система может не подтвердить издателя. Проверьте происхождение файла. Если оно вызывает сомнения или система сообщает о вредоносной программе, остановите установку. Не отключайте защиту компьютера и не добавляйте сертификат в доверенные.
 
 На Mac для проверенной копии после первой попытки запуска откройте **Системные настройки → Конфиденциальность и безопасность**. Если рядом с GlucoPulse есть кнопка открытия, воспользуйтесь ей. [Инструкция Apple](https://support.apple.com/ru-ru/102445).
 
@@ -65,9 +63,7 @@ GlucoPulse Link показывает на компьютере последне�
 <details>
 <summary>У меня GlucoPulse-Windows.zip вместо установщика</summary>
 
-Это переносимая сборка. Для неё требуется [.NET Desktop Runtime 10.0.x для Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Установите эту среду, щёлкните правой кнопкой по архиву, выберите **Извлечь всё** и откройте **GlucoPulse.exe** из распакованной папки. Если у вас есть новый установщик, используйте его и пропустите эти шаги.
-
-Предыдущая версия 1.6.0 · [Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) · [macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) · [Контрольные суммы Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt) · [Контрольные суммы Android и macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt)
+Для перехода на 1.7.0 скачайте [установщик Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe). Для запуска старой переносимой сборки из ZIP требуется [.NET Desktop Runtime 10.0.x для Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Установите эту среду, щёлкните правой кнопкой по архиву, выберите **Извлечь всё** и откройте **GlucoPulse.exe** из распакованной папки. Если у вас есть новый установщик, используйте его и пропустите эти шаги.
 
 </details>
 
@@ -189,6 +185,8 @@ GlucoPulse Link показывает на компьютере последне�
 
 ### 8. Обновление с предыдущей версии
 
+Если вы уже установили тестовую сборку 1.7.0, скачайте файлы выпуска вручную. Приложение сравнивает номера версий и не предложит обновление с тем же номером.
+
 При запуске GlucoPulse проверяет [последний стабильный выпуск](https://github.com/BearRocker/GlucoPulse/releases/latest) на GitHub. Успешный результат сохраняется на сутки. Проверка повторяется, пока работает виджет, открыто приложение Android или включена передача на телефоне. GitHub получает обычный сетевой запрос без показаний и адресов привязанных устройств.
 
 На Mac откройте **Настройки → Обновления**, на Windows прокрутите **Настройки** вниз, на Android найдите раздел **Обновления** внизу экрана. Здесь можно отключить ежедневную проверку или нажать **Проверить** в любой момент. Если доступна новая версия, нажмите на её номер, чтобы открыть GitHub, и выберите файл для своего устройства. Установка выполняется вручную.
@@ -217,11 +215,11 @@ GlucoPulse Link shows the latest xDrip+ glucose reading, measurement time and tr
 
 | Open on | File to choose |
 | --- | --- |
-| Android 8 or later (ARM64) | `GlucoPulse-Link.apk` |
-| Windows 10 or 11 (x64) | **`GlucoPulse-Setup.exe`** |
-| macOS 13 or later (Intel or Apple Silicon) | `GlucoPulse-macOS.zip` |
+| Android 8 or later (ARM64) | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Link.apk) |
+| Windows 10 or 11 (x64) | [GlucoPulse-Setup.exe](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe) |
+| macOS 13 or later (Intel or Apple Silicon) | [GlucoPulse-macOS.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-macOS.zip) |
 
-**Where to get the files.** If you already have the 1.7.0 preview, start with your phone. Once published, the files will appear under **Assets** in the **1.7.0** entry on the [releases page](https://github.com/BearRocker/GlucoPulse/releases). The [previous release, 1.6.0](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.6.0), predates the new installer. Skip the **Source code** downloads.
+On the [release page](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.7.0), look for the file under **Assets**. Skip the **Source code** downloads.
 
 #### Start on your phone
 
@@ -249,7 +247,7 @@ Now [pair your phone and computer](#en-pair). You can skip the Mac instructions.
 <details>
 <summary>Windows or macOS warns about an unknown publisher</summary>
 
-The Windows preview uses a self-signed project certificate. The Mac app is ad hoc signed and has not been notarized by Apple. Your system may be unable to verify the publisher. Check where the file came from. Stop if you are unsure or if your system reports malware. Keep device protection enabled and leave the certificate out of your trusted store.
+The Windows installer uses a self-signed project certificate. The Mac app is ad hoc signed and has not been notarized by Apple. Your system may be unable to verify the publisher. Check where the file came from. Stop if you are unsure or if your system reports malware. Keep device protection enabled and leave the certificate out of your trusted store.
 
 For a trusted Mac copy, after the first launch attempt go to **System Settings → Privacy & Security**. If **Open Anyway** appears next to GlucoPulse, use it to open the app. See [Apple’s instructions](https://support.apple.com/en-us/102445).
 
@@ -258,9 +256,7 @@ For a trusted Mac copy, after the first launch attempt go to **System Settings �
 <details>
 <summary>I have GlucoPulse-Windows.zip instead of the installer</summary>
 
-This is the portable build. It requires [.NET Desktop Runtime 10.0.x for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Install the runtime, right-click the ZIP, select **Extract All** and open **GlucoPulse.exe** in the extracted folder. If you have the new installer, use it and skip these steps.
-
-Previous release 1.6.0 · [Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) · [macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) · [Windows checksums](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt) · [Android and macOS checksums](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt)
+To upgrade to 1.7.0, download the [Windows installer](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe). The older ZIP contains the portable build. It requires [.NET Desktop Runtime 10.0.x for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Install the runtime, right-click the ZIP, select **Extract All** and open **GlucoPulse.exe** in the extracted folder. If you have the new installer, use it and skip these steps.
 
 </details>
 
@@ -381,6 +377,8 @@ Start with the phone, then check pairing and finally the widget.
 <a name="en-update"></a>
 
 ### 8. Updating from a previous version
+
+If you installed an early build numbered 1.7.0, download the final files manually. The update checker only offers higher version numbers.
 
 At startup, GlucoPulse checks the [latest stable release](https://github.com/BearRocker/GlucoPulse/releases/latest) on GitHub. Successful checks are cached for 24 hours. Checks continue while the widget runs, the Android app is open or phone sharing is active. The GitHub request contains no readings or paired device addresses.
 

@@ -1,7 +1,20 @@
-# GlucoPulse Link 1.7.0 preview
+# GlucoPulse Link 1.7.0
 
-- Automatic network recovery, encrypted route status and optional physical network preference. Windows and macOS label the last reading during outages. Android restarts the 20-minute idle timer after connectivity returns.
-- Автоматическое восстановление связи, отображение маршрута и выбор сети без VPN. Windows и macOS отмечают последнее показание при потере связи. Android заново отсчитывает 20 минут простоя после восстановления сети.
+## Русский
+
+- **Windows** — установщик с выбором папки, ярлыками и встроенной средой .NET 10. Отдельно устанавливать .NET и Tailscale не нужно.
+- **Windows и macOS** — показание и тренд рядом с часами, компактное окно с закреплением и настройкой непрозрачности. Добавлен запуск при входе в систему.
+- **Связь** — автоматическое переподключение при смене сети и после сна. На Mac при сбое прямого подключения приложение повторяет попытку по системному маршруту. Работа зависит от правил VPN.
+- **Android** — при потере сети таймер простоя приостанавливается. После восстановления связи отсчёт 20 минут начинается заново. Добавлены повторный запрос к xDrip+ и пояснения при ошибках.
+- **Все платформы** — ежедневная проверка стабильных выпусков и кнопка ручной проверки. Установка обновлений остаётся ручной.
+
+## English
+
+- **Windows** now includes a folder chooser, shortcuts and a bundled .NET 10 runtime. No separate .NET or Tailscale installation is required.
+- **Windows and macOS** show readings and trends near the clock. Pin the compact view, adjust opacity in the widget and launch at login.
+- **Connectivity** recovers automatically after network changes and sleep. On Mac, a failed physical connection falls back to the system route. VPN policies still apply.
+- **Android** pauses its idle timer during outages and starts a fresh 20-minute interval when connectivity returns. The app retries xDrip+ requests and provides more specific errors.
+- **All platforms** check for stable releases daily and support manual checks. You choose when to install an update.
 
 # GlucoPulse Link 1.6.0
 
