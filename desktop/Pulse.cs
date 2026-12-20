@@ -98,6 +98,7 @@ public partial class Pulse : Window {
         quick.ThemeMode = ThemeMode;
 #pragma warning restore WPF0001
         quick.keep.Content = T("Pin");
+        quick.adjust.ToolTip = T("Opacity");
         RenderUpdates();
         UpdateTray();
     }
@@ -266,7 +267,7 @@ public partial class Pulse : Window {
     void StorePreferences(){
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.IsChecked==true?"light":"midnight",custom?.ToArgb().ToString()??"",paused?"paused":"online",opacityLevel.Value.ToString(CultureInfo.InvariantCulture),physical.IsChecked==true?"physical":"system",autoUpdates.IsChecked==true?"daily":"off"});
+            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.IsChecked==true?"light":"midnight",custom?.ToArgb().ToString()??"",paused?"paused":"online",quick.opacityLevel.Value.ToString(CultureInfo.InvariantCulture),physical.IsChecked==true?"physical":"system",autoUpdates.IsChecked==true?"daily":"off"});
         }catch{Caption(error,"Could not save preferences");}
     }
     readonly Timer ageTimer=new Timer{Interval=TimeSpan.FromSeconds(15)};
@@ -320,6 +321,7 @@ public partial class Pulse : Window {
         quick.ThemeMode = ThemeMode;
 #pragma warning restore WPF0001
         quick.keep.Content = T("Pin");
+        quick.adjust.ToolTip = T("Opacity");
         RenderUpdates();
         UpdateTray();
     }
@@ -344,7 +346,6 @@ public partial class Pulse : Window {
         quick = new QuickView(ShowWidget) {
             DataContext = new { value, status, units, age }
         };
-        opacityLevel.Value = 100;
         bool bright=false;
         try{
             var saved=File.ReadAllLines(options);
@@ -354,7 +355,7 @@ public partial class Pulse : Window {
             physical.IsChecked=saved.Length>6 && saved[6]=="physical";
             paused=saved.Length>4 && saved[4]=="paused";
             if (saved.Length > 5 && int.TryParse(saved[5],out int opacity))
-                opacityLevel.Value = Math.Clamp(opacity,30,100);
+                quick.opacityLevel.Value = Math.Clamp(opacity,30,100);
             bright=saved.Length>2&&saved[2]=="light";
             if(saved.Length>3&&int.TryParse(saved[3],out int rgb))custom=Color.FromArgb(rgb);
         }catch{}
@@ -380,10 +381,11 @@ public partial class Pulse : Window {
         Caption(startup,"Launch at login");
         ConfigureStartup(false);
         startup.Click += (_, _) => ConfigureStartup(true);
-        Caption(opacityLabel,"Opacity");
-        quick.Opacity = opacityLevel.Value / 100;
-        opacityLevel.ValueChanged += (_, _) => {
-            quick.Opacity = opacityLevel.Value / 100;
+        Caption(quick.opacityLabel,"Opacity");
+        quick.Opacity = quick.opacityLevel.Value / 100;
+        quick.opacityLevel.ValueChanged += (_, _) => {
+            quick.Opacity = quick.opacityLevel.Value / 100;
+            if(settings.Visibility!=Visibility.Visible)Opacity=quick.Opacity;
             StorePreferences();
         };
         Caption(pin,"Always on top");
@@ -455,7 +457,7 @@ public partial class Pulse : Window {
             area=new Rect(bounds.X/scale,bounds.Y/scale,bounds.Width/scale,bounds.Height/scale);
         }
         MaxHeight=area.Height;
-        Opacity=show?1:opacityLevel.Value/100;
+        Opacity=show?1:quick.opacityLevel.Value/100;
         settings.Visibility=show?Visibility.Visible:Visibility.Collapsed;
         Caption(toggle,show?"Back":"Settings");
         if(IsLoaded&&show){

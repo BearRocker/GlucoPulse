@@ -18,7 +18,43 @@
    </DockPanel>
    <TextBlock Text="{Binding status.Text}" FontWeight="SemiBold" TextWrapping="Wrap"/>
    <TextBlock Text="{Binding age.Text}" Opacity=".82" Margin="0,3,0,10" TextWrapping="Wrap"/>
-   <Button x:Name="expand" HorizontalAlignment="Stretch" MinHeight="34" Background="{DynamicResource ControlBrush}"/>
+   <Grid Height="40">
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition Width="*"/>
+     <ColumnDefinition Width="8"/>
+     <ColumnDefinition Width="40"/>
+    </Grid.ColumnDefinitions>
+    <Button x:Name="expand" HorizontalAlignment="Stretch" Background="{DynamicResource ControlBrush}"/>
+    <Grid x:Name="opacityPanel" Visibility="Collapsed">
+     <Grid.RowDefinitions>
+      <RowDefinition Height="18"/>
+      <RowDefinition Height="22"/>
+     </Grid.RowDefinitions>
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Right" FontWeight="SemiBold" Text="{Binding ElementName=opacityLevel,Path=Value,StringFormat={}{0:0}%}"/>
+      <TextBlock x:Name="opacityLabel"/>
+     </DockPanel>
+     <Slider Grid.Row="1" x:Name="opacityLevel" VerticalAlignment="Center"
+       Minimum="30" Maximum="100" Value="100" TickFrequency="5" SmallChange="5" LargeChange="10"
+       IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" AutomationProperties.LabeledBy="{Binding ElementName=opacityLabel}"/>
+    </Grid>
+    <ToggleButton Grid.Column="2" x:Name="adjust" Padding="0" HorizontalAlignment="Stretch"
+                  Background="{DynamicResource ControlBrush}" AutomationProperties.LabeledBy="{Binding ElementName=opacityLabel}">
+     <Path Stroke="{Binding Foreground, ElementName=adjust}" StrokeThickness="1.6"
+           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+      <Path.Style>
+       <Style TargetType="Path">
+        <Setter Property="Data" Value="M0,3 H4 M8,3 H18 M0,9 H10 M14,9 H18 M0,15 H4 M8,15 H18 M6,1 A2,2 0 1 1 5.99,1 M12,7 A2,2 0 1 1 11.99,7 M6,13 A2,2 0 1 1 5.99,13"/>
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding IsChecked,ElementName=adjust}" Value="True">
+          <Setter Property="Data" Value="M0,8 L6,14 17,2"/>
+         </DataTrigger>
+        </Style.Triggers>
+       </Style>
+      </Path.Style>
+     </Path>
+    </ToggleButton>
+   </Grid>
   </StackPanel>
  </Border>
 </Window>

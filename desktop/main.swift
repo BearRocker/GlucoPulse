@@ -173,6 +173,7 @@ final class Model: ObservableObject {
     @Published var result = ResultView(name:"Connect your phone",detail:"")
     @Published var editing = true
     @Published var miniPinned = false
+    @Published var miniAdjusting = false
     @Published var opacity = min(100,max(30,UserDefaults.standard.object(forKey:"opacity") as? Double ?? 100)) {
         didSet { UserDefaults.standard.set(opacity,forKey:"opacity") }
     }
@@ -626,11 +627,6 @@ struct Widget:View {
                     ColorPicker(m.tr("Accent color"),selection:$m.accent,supportsOpacity:false)
                 }
                 Toggle(m.tr("Launch at login"),isOn:Binding(get:{m.launchAtLogin},set:m.setStartup))
-                HStack {
-                    Text(m.tr("Opacity"))
-                    Slider(value:$m.opacity,in:30...100,step:5)
-                    Text("\(Int(m.opacity))%").monospacedDigit().frame(width:44)
-                }
                 Divider()
                 HStack{Text(m.tr("Phone IP"));TextField("100.x.x.x",text:$m.ip)}
                 HStack{
@@ -646,7 +642,11 @@ struct Widget:View {
 }
 final class MiniPanel:NSPanel {
     override var canBecomeKey:Bool {true}
-    override func cancelOperation(_ sender:Any?) { orderOut(nil) }
+    weak var model:Model?
+    override func cancelOperation(_ sender:Any?) {
+        if let model,model.miniAdjusting {model.miniAdjusting=false}
+        else {orderOut(nil)}
+    }
 }
 
 struct MiniReading:View {
@@ -673,7 +673,27 @@ struct MiniReading:View {
             if !reading.detail.isEmpty {
                 Text(model.tr(reading.detail)).font(.callout).foregroundColor(.secondary).lineLimit(2)
             }
-            Button(action:open){Text(model.tr("Open widget")).frame(maxWidth:.infinity)}
+            HStack(spacing:8) {
+                if model.miniAdjusting {
+                    VStack(spacing:2) {
+                        HStack {
+                            Text(model.tr("Opacity"))
+                            Spacer()
+                            Text("\(Int(model.opacity))%").monospacedDigit().bold()
+                        }.font(.callout)
+                        Slider(value:$model.opacity,in:30...100,step:5)
+                            .accessibilityLabel(model.tr("Opacity"))
+                            .accessibilityValue("\(Int(model.opacity))%")
+                    }
+                } else {
+                    Button(action:open){Text(model.tr("Open widget")).frame(maxWidth:.infinity)}
+                }
+                Button {model.miniAdjusting.toggle()} label:{
+                    Image(systemName:model.miniAdjusting ? "checkmark":"slider.horizontal.3")
+                        .frame(width:20,height:18)
+                }.help(model.tr(model.miniAdjusting ? "Back":"Opacity"))
+                 .accessibilityLabel(model.tr(model.miniAdjusting ? "Back":"Opacity"))
+            }.frame(height:40)
         }.padding(16).frame(width:280).background(model.bg,in:RoundedRectangle(cornerRadius:15))
             .environment(\.colorScheme,model.light ? .light:.dark)
     }
@@ -691,6 +711,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         if !model.miniPinned {mini.orderOut(nil)}
     }
     @objc func toggleMini(){
+        model.miniAdjusting=false
         if mini.isVisible {mini.orderOut(nil);return}
         guard let button=item.button,let bar=button.window,let screen=bar.screen else{reveal();return}
         let bounds=screen.visibleFrame
@@ -717,6 +738,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         mini.backgroundColor = .clear
         mini.isOpaque=false
         mini.delegate=self
+        mini.model=model
         let content=NSHostingView(rootView:MiniReading(model:model){[weak self] in self?.reveal()})
         mini.contentView=content
         mini.setContentSize(content.fittingSize)
@@ -788,8 +810,21 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         precondition(model.available.isEmpty)
         toggleMini()
         precondition(mini.isVisible && mini.frame.width >= 280 && mini.frame.height >= 120)
+        let originalOpacity=model.opacity
+        let initialSize=mini.frame.size
+        model.miniAdjusting=true
+        for level in [30.0,65.0,100.0] {
+            model.opacity=level
+            mini.contentView?.layoutSubtreeIfNeeded()
+            precondition(Model().opacity==level && mini.frame.size==initialSize)
+        }
+        model.opacity=originalOpacity
+        mini.cancelOperation(nil)
+        precondition(!model.miniAdjusting && mini.isVisible)
+        model.miniAdjusting=true
         toggleMini()
-        precondition(!mini.isVisible)
+        precondition(!mini.isVisible && !model.miniAdjusting)
+        print("PASS mini opacity, persistence, size and dismissal")
         let original=model.language
         let originalSeconds=model.seconds
         model.target="100.64.0.1"

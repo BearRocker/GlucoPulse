@@ -123,7 +123,8 @@ GlucoPulse Link показывает на компьютере последне�
 | Продолжать получать замеры | **Сверните** основное окно. На Windows оно скроется в трей. Закрытие основного окна завершает работу. Во сне компьютер не запрашивает данные. |
 | Запускать виджет автоматически | В **Настройках** включите **Запускать при входе**. На Mac при необходимости подтвердите разрешение в объектах входа. Приложение запускается после входа пользователя в систему. |
 | Изменить частоту | **Настройки → Интервал опроса**. Выберите 30 секунд (по умолчанию), 1, 3 или 5 минут. Выбор сохраняется сразу. **Обновить** запрашивает данные вручную. |
-| Настроить внешний вид | **Светлая тема** переключает светлый и тёмно-серый фон. **Цвет акцента** задаётся отдельно на каждом устройстве. На Android доступны ползунки RGB и код цвета. На компьютере **Непрозрачность** меняется от 30 до 100% для полного и компактного вида. |
+| Настроить внешний вид | **Светлая тема** переключает светлый и тёмно-серый фон. **Цвет акцента** задаётся отдельно на каждом устройстве. На Android доступны ползунки RGB и код цвета. |
+| Изменить непрозрачность | Нажмите на показание у часов, затем на значок ползунков рядом с **Открыть виджет**. Выберите от 30 до 100% и нажмите галочку, чтобы скрыть ползунок. Значение сразу сохраняется для обоих размеров виджета. |
 
 - Интервал опроса влияет на задержку уведомления. Например, при опросе раз в 5 минут новый замер может появиться в виджете почти на 5 минут позже даже при хорошей связи. Частота измерений сенсора не меняется.
 - Предупреждение срабатывает и при точном совпадении с порогом. Если то же состояние сохраняется, очередное оповещение возможно через 15 минут при следующей проверке. На Mac окно можно закрыть вручную. Новое предупреждение заменяет его, а замер в диапазоне убирает. На Windows используются системный звук и уведомление из трея.
@@ -314,7 +315,8 @@ These examples illustrate the layout. 1.7.0 has additional switches. Use your ow
 | Keep receiving readings | **Minimize** the main window. On Windows it hides in the tray. Closing the main window quits the app. A sleeping computer cannot request readings. |
 | Start automatically | Enable **Settings → Launch at login**. On Mac approve the login item if prompted. The widget starts when you sign in to the computer. |
 | Adjust polling | **Settings → Refresh interval** offers 30 seconds (default), 1, 3 or 5 minutes. Changes save immediately. **Refresh** makes a manual request. |
-| Change appearance | Toggle **Light theme** for light or charcoal. Choose **Accent color** on each device. Android has RGB sliders and a hex field. Desktop **Opacity** ranges from 30% to 100% for the full and compact views. |
+| Change appearance | Toggle **Light theme** for light or charcoal. Choose **Accent color** on each device. Android has RGB sliders and a hex field. |
+| Adjust opacity | Click the reading near the clock, then the sliders icon next to **Open widget**. Choose 30–100% and click the checkmark to hide the slider. Changes save immediately for both widget sizes. |
 
 - A five-minute interval can delay the display of a new reading by almost five minutes even on a healthy connection. It does not change how often the sensor measures.
 - A reading equal to a threshold triggers an alert. If the same warning continues, it can repeat on the next check after 15 minutes. On Mac dismiss the panel manually, or it will be replaced by a new warning or cleared by an in-range reading. Windows uses a tray notification and system sound.

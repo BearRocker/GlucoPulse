@@ -8,14 +8,30 @@ public partial class QuickView : Window {
 
     public QuickView(Action open) {
         InitializeComponent();
+        adjust.Checked += (_, _) => {
+            expand.Visibility = Visibility.Collapsed;
+            opacityPanel.Visibility = Visibility.Visible;
+            opacityLevel.Focus();
+        };
+        adjust.Unchecked += (_, _) => {
+            opacityPanel.Visibility = Visibility.Collapsed;
+            expand.Visibility = Visibility.Visible;
+        };
+        IsVisibleChanged += (_, _) => { if (!IsVisible) adjust.IsChecked = false; };
         expand.Click += (_, _) => { Hide(); open(); };
         Deactivated += (_, _) => {
             if (keep.IsChecked == true || !IsVisible) return;
             dismissedAt = Environment.TickCount64;
             Hide();
         };
-        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Hide(); };
+        PreviewKeyDown += (_, e) => {
+            if (e.Key != System.Windows.Input.Key.Escape) return;
+            e.Handled = true;
+            if (adjust.IsChecked == true) adjust.IsChecked = false;
+            else Hide();
+        };
         MouseLeftButtonDown += (_, e) => {
+            if (opacityPanel.IsMouseOver || adjust.IsMouseOver || expand.IsMouseOver || keep.IsMouseOver) return;
             if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) DragMove();
         };
         Closing += (_, e) => {
