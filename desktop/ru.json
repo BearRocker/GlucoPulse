@@ -91,5 +91,12 @@
   "Request limit reached. Wait a minute.": "Лимит запросов. Подождите минуту.",
   "xDrip+ did not respond": "xDrip+ не отвечает",
   "xDrip+ returned an HTTP error": "Ошибка HTTP от xDrip+",
-  "Invalid xDrip+ response": "Ошибка данных xDrip+"
+  "Invalid xDrip+ response": "Ошибка данных xDrip+",
+  "Check for updates daily": "Проверять обновления раз в сутки",
+  "Checking…": "Проверяю…",
+  "Check now": "Проверить",
+  "Update available": "Доступно обновление",
+  "No newer release": "Новых версий нет",
+  "Check failed": "Ошибка проверки",
+  "Updates": "Обновления"
 }

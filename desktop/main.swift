@@ -42,6 +42,61 @@ func decode(_ data: Data, low: Double, high: Double, now: Date = Date()) throws 
                       value:String(format:"%.1f",x)+" "+arrow,normal:x>low && x<high)
 }
 final class Model: ObservableObject {
+    let installed=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.0.0"
+    @Published var available=""
+    @Published var updateState=""
+    @Published var checking=false
+    @Published var dailyUpdates=UserDefaults.standard.object(forKey:"dailyUpdates") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(dailyUpdates,forKey:"dailyUpdates")
+            if dailyUpdates {checkUpdates()}
+        }
+    }
+    private var updateTimer:Timer?
+    func scheduleUpdates(){
+        checkUpdates()
+        updateTimer=Timer.scheduledTimer(withTimeInterval:3600,repeats:true){[weak self] _ in self?.checkUpdates()}
+    }
+    func openRelease(){
+        NSWorkspace.shared.open(URL(string:"https://github.com/BearRocker/GlucoPulse/releases/latest")!)
+    }
+    func checkUpdates(manual:Bool=false){
+        guard !checking,manual || dailyUpdates,let app=Bundle.main.executableURL else{return}
+        checking=true
+        let version=installed
+        DispatchQueue.global(qos:.utility).async{
+            let child=Process(),pipe=Pipe()
+            child.executableURL=app.deletingLastPathComponent().appendingPathComponent("PulseLink")
+            child.arguments=["--check-update",version,manual ? "manual":"auto"]
+            child.standardOutput=pipe
+            child.standardError=FileHandle.nullDevice
+            var result=""
+            do{
+                try child.run()
+                DispatchQueue.global().asyncAfter(deadline:.now()+15){[weak child] in
+                    if let child,child.isRunning{child.terminate()}
+                }
+                child.waitUntilExit()
+                let data=pipe.fileHandleForReading.readDataToEndOfFile()
+                if child.terminationStatus==0 {
+                    result=String(decoding:data,as:UTF8.self).trimmingCharacters(in:.newlines)
+                }
+            }catch{}
+            let response=result
+            DispatchQueue.main.async{self.receiveUpdate(response)}
+        }
+    }
+    func receiveUpdate(_ response:String){
+        checking=false
+        if response=="CURRENT" {
+            available=""
+            updateState="No newer release"
+        } else if response.wholeMatch(of:#/UPDATE [0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}/#) != nil {
+            available=String(response.dropFirst(7))
+            updateState=""
+        } else {updateState="Check failed"}
+    }
+
     @Published var light=UserDefaults.standard.bool(forKey:"light"){
         didSet{UserDefaults.standard.set(light,forKey:"light");appearance()}
     }
@@ -481,6 +536,7 @@ struct PageButton:NSViewRepresentable {
     }
 }
 struct Widget:View {
+    @State private var updatePanel=false
     @ObservedObject var m:Model
     var body:some View {
         let r=m.result
@@ -489,7 +545,27 @@ struct Widget:View {
             HStack{
                 Text(m.editing ? m.tr("Settings"):"xDrip+").font(.headline).overlay(DragArea())
                 Spacer()
-                Toggle(m.tr("Always on top"),isOn:$m.pin)
+                if m.editing {
+                    Button(m.tr("Updates")+(m.available.isEmpty ? "":" ↑")){updatePanel=true}
+                        .popover(isPresented:$updatePanel){
+                            VStack(alignment:.leading,spacing:12){
+                                Text("GlucoPulse Link · "+m.installed).font(.headline)
+                                Toggle(m.tr("Check for updates daily"),isOn:$m.dailyUpdates)
+                                if !m.available.isEmpty {
+                                    Button(m.tr("Update available")+" · "+m.available+" ↗",action:m.openRelease)
+                                }
+                                HStack{
+                                    Text(m.tr(m.updateState)).font(.callout)
+                                    Spacer()
+                                    Button(m.tr(m.checking ? "Checking…":"Check now")){
+                                        m.checkUpdates(manual:true)
+                                    }.disabled(m.checking)
+                                }
+                            }.padding(16).frame(width:300)
+                        }
+                } else {
+                    Toggle(m.tr("Always on top"),isOn:$m.pin)
+                }
                 PageButton(title:m.tr(m.editing ? "Back":"Settings")){
                     m.editing.toggle()
                 }.frame(width:100,height:28)
@@ -514,6 +590,10 @@ struct Widget:View {
                         Button(m.tr("Refresh")){if m.target==nil {m.editing=true} else {m.poll()}}
                     }
                     Spacer()
+                    if !m.available.isEmpty {
+                        Button("↑ "+m.available+" ↗",action:m.openRelease).help(m.tr("Update available"))
+                        Spacer()
+                    }
                     Button(m.tr("Test")){m.alert("Test alert","Checking sound and notifications",test:true)}
                 }
             } else {
@@ -578,6 +658,9 @@ struct MiniReading:View {
             HStack {
                 Text("GlucoPulse").font(.headline)
                 Spacer()
+                if !model.available.isEmpty {
+                    Button("↑ "+model.available,action:model.openRelease).help(model.tr("Update available"))
+                }
                 Toggle(model.tr("Pin"),isOn:$model.miniPinned)
             }
             HStack(alignment:.lastTextBaseline) {
@@ -699,6 +782,10 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         win.makeKeyAndOrderFront(nil)
         #if UITEST
+        model.receiveUpdate("UPDATE 1.10.0")
+        precondition(model.available=="1.10.0")
+        model.receiveUpdate("CURRENT")
+        precondition(model.available.isEmpty)
         toggleMini()
         precondition(mini.isVisible && mini.frame.width >= 280 && mini.frame.height >= 120)
         toggleMini()
@@ -778,6 +865,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         #else
         signal(SIGPIPE,SIG_IGN)
+        model.scheduleUpdates()
         var initialPath=true
         pathMonitor.pathUpdateHandler={ [weak self] path in
             if initialPath {initialPath=false;return}

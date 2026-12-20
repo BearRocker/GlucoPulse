@@ -57,4 +57,11 @@
     <string name="http_code">"xDrip+ returned HTTP %1$d"</string>
     <string name="timeout">"xDrip+ timed out"</string>
     <string name="last_source">"Last desktop check · %1$s"</string>
+    <string name="updates">"Updates"</string>
+    <string name="daily">"Check for updates daily"</string>
+    <string name="check_updates">"Check now"</string>
+    <string name="checking_update">"Checking…"</string>
+    <string name="current">"No newer release"</string>
+    <string name="update_failed">"Check failed"</string>
+    <string name="new_release">"Update available"</string>
 </resources>

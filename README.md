@@ -187,6 +187,10 @@ GlucoPulse Link показывает на компьютере последне�
 
 ### 8. Обновление с предыдущей версии
 
+При запуске GlucoPulse проверяет [последний стабильный выпуск](https://github.com/BearRocker/GlucoPulse/releases/latest) на GitHub. Успешный результат сохраняется на сутки. Проверка повторяется, пока работает виджет, открыто приложение Android или включена передача на телефоне. GitHub получает обычный сетевой запрос без показаний и адресов привязанных устройств.
+
+На Mac откройте **Настройки → Обновления**, на Windows прокрутите **Настройки** вниз, на Android найдите раздел **Обновления** внизу экрана. Здесь можно отключить ежедневную проверку или нажать **Проверить** в любой момент. Если доступна новая версия, нажмите на её номер, чтобы открыть GitHub, и выберите файл для своего устройства. Установка выполняется вручную.
+
 1. На Android установите новый APK поверх старого, чтобы сохранить настройки. Если подпись не совпадает, сначала проверьте происхождение файла. Удаление приложения может потребовать повторного входа и привязки.
 2. Завершите виджет. На Windows запустите новый `GlucoPulse-Setup.exe`. Если раньше пользовались ZIP, после установки запускайте виджет через «Пуск». На Mac замените приложение целиком. Сохраните прежнюю копию до проверки новой. Если раньше использовали мост Termux, после перехода остановите его и отключите его автозапуск.
 3. Проверьте выбранные компьютеры, пороги, интервал, автозапуск и таймер Android. Повторите [проверку связи и уведомлений](#ru-check).
@@ -373,6 +377,10 @@ Start with the phone, then check pairing and finally the widget.
 <a name="en-update"></a>
 
 ### 8. Updating from a previous version
+
+At startup, GlucoPulse checks the [latest stable release](https://github.com/BearRocker/GlucoPulse/releases/latest) on GitHub. Successful checks are cached for 24 hours. Checks continue while the widget runs, the Android app is open or phone sharing is active. The GitHub request contains no readings or paired device addresses.
+
+On Mac, open **Settings → Updates**. On Windows, scroll to the bottom of **Settings**. On Android, find **Updates** near the bottom of the screen. You can turn off daily checks or select **Check now** at any time. When an update is available, click its version to open GitHub and choose the file for your device. Installation is manual.
 
 1. Install the new Android APK over the existing app to preserve settings. If signatures differ, check the file source first. Uninstalling may require a new sign-in and pairing.
 2. Quit the widget. On Windows run the new `GlucoPulse-Setup.exe`. If you previously used the ZIP, use the Start menu shortcut after installation. On Mac replace the entire app. Keep the old copy until the new one works. If you used a Termux bridge, stop it and disable its boot script after switching.

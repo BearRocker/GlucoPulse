@@ -55,6 +55,7 @@ public final class LinkService extends Service {
         public void run(){
             SharedPreferences prefs=getSharedPreferences("link",0);
             long now=SystemClock.elapsedRealtime();
+            Updates.check(LinkService.this,false);
             if (!clock.healthy(now)) {
                 recovering = true;
                 if (unhealthySince == 0) unhealthySince = now;

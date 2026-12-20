@@ -40,6 +40,7 @@
     <Button Background="{DynamicResource ControlBrush}" HorizontalAlignment="Stretch" MinHeight="44" Grid.Column="1" x:Name="test" Margin="4,0"/>
     <Button Background="{DynamicResource ControlBrush}" HorizontalAlignment="Stretch" MinHeight="44" Grid.Column="2" x:Name="toggle" Margin="4,0,0,0"/>
    </Grid>
+   <Button x:Name="releaseButton" Visibility="Collapsed" Margin="0,10,0,0" MinHeight="36" Background="{DynamicResource ControlBrush}" HorizontalAlignment="Stretch"/>
    <StackPanel x:Name="settings">
     <TextBlock Text="Tailscale" FontWeight="SemiBold" FontSize="17" Margin="0,20,0,8"/>
     <UniformGrid Columns="2">
@@ -86,6 +87,11 @@
     </DockPanel>
     <Button Background="{DynamicResource ControlBrush}" HorizontalAlignment="Stretch" MinHeight="44" x:Name="save"/>
     <TextBlock x:Name="reminder" HorizontalAlignment="Center" Margin="0,10,0,0" FontSize="13" Opacity=".85"/>
+    <CheckBox x:Name="autoUpdates" MinHeight="38" Margin="0,8,0,0" VerticalContentAlignment="Center" IsChecked="True"/>
+    <DockPanel>
+     <Button x:Name="checkUpdates" DockPanel.Dock="Right" MinWidth="105" MinHeight="34" Background="{DynamicResource ControlBrush}"/>
+     <TextBlock x:Name="updateState" VerticalAlignment="Center" Opacity=".85" AutomationProperties.LiveSetting="Polite"/>
+    </DockPanel>
    </StackPanel>
   </StackPanel>
  </ScrollViewer></Grid>

@@ -222,6 +222,10 @@ func serve(s *tsnet.Server, dir string) error {
 	return server.Serve(netutil.LimitListener(l, 32))
 }
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--check-update" {
+		updateCommand(os.Args[1:])
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

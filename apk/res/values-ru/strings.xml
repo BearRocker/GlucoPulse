@@ -57,4 +57,11 @@
     <string name="http_code">"xDrip+ вернул HTTP %1$d"</string>
     <string name="timeout">"Время ожидания xDrip+ истекло"</string>
     <string name="last_source">"Последний запрос с компьютера · %1$s"</string>
+    <string name="updates">"Обновления"</string>
+    <string name="daily">"Проверять обновления раз в сутки"</string>
+    <string name="check_updates">"Проверить"</string>
+    <string name="checking_update">"Проверяю…"</string>
+    <string name="current">"Новых версий нет"</string>
+    <string name="update_failed">"Ошибка проверки"</string>
+    <string name="new_release">"Доступно обновление"</string>
 </resources>

@@ -98,7 +98,7 @@ public partial class Pulse : Window {
         quick.ThemeMode = ThemeMode;
 #pragma warning restore WPF0001
         quick.keep.Content = T("Pin");
-        quick.expand.Content = T("Open widget");
+        RenderUpdates();
         UpdateTray();
     }
     static string ExtractResource(string name){
@@ -266,7 +266,7 @@ public partial class Pulse : Window {
     void StorePreferences(){
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.IsChecked==true?"light":"midnight",custom?.ToArgb().ToString()??"",paused?"paused":"online",opacityLevel.Value.ToString(CultureInfo.InvariantCulture),physical.IsChecked==true?"physical":"system"});
+            File.WriteAllLines(options,new[]{ru?"ru":"en",intervals[intervalIndex].ToString(),light.IsChecked==true?"light":"midnight",custom?.ToArgb().ToString()??"",paused?"paused":"online",opacityLevel.Value.ToString(CultureInfo.InvariantCulture),physical.IsChecked==true?"physical":"system",autoUpdates.IsChecked==true?"daily":"off"});
         }catch{Caption(error,"Could not save preferences");}
     }
     readonly Timer ageTimer=new Timer{Interval=TimeSpan.FromSeconds(15)};
@@ -320,7 +320,7 @@ public partial class Pulse : Window {
         quick.ThemeMode = ThemeMode;
 #pragma warning restore WPF0001
         quick.keep.Content = T("Pin");
-        quick.expand.Content = T("Open widget");
+        RenderUpdates();
         UpdateTray();
     }
     string auth,local;
@@ -350,6 +350,7 @@ public partial class Pulse : Window {
             var saved=File.ReadAllLines(options);
             ru=saved[0]=="ru";
             intervalIndex=Math.Max(0,Array.IndexOf(intervals,int.Parse(saved[1])));
+            autoUpdates.IsChecked=saved.Length<8 || saved[7]!="off";
             physical.IsChecked=saved.Length>6 && saved[6]=="physical";
             paused=saved.Length>4 && saved[4]=="paused";
             if (saved.Length > 5 && int.TryParse(saved[5],out int opacity))
@@ -357,6 +358,10 @@ public partial class Pulse : Window {
             bright=saved.Length>2&&saved[2]=="light";
             if(saved.Length>3&&int.TryParse(saved[3],out int rgb))custom=Color.FromArgb(rgb);
         }catch{}
+        updateTimer.Tick+=(_,_)=>CheckUpdates();
+        autoUpdates.Click+=(_,_)=>{StorePreferences();CheckUpdates();};
+        checkUpdates.Click+=(_,_)=>CheckUpdates(true);
+        releaseButton.Click+=(_,_)=>OpenSystemItem(()=>Releases);
         Caption(physical,"Prefer a network without VPN");
         Caption(route,paused?"Tailscale disconnected":"Connecting…");
         physical.Click+=(_,_)=>{StorePreferences();RestartTransport();};
@@ -420,7 +425,7 @@ public partial class Pulse : Window {
         SetupTray();
         StateChanged+=(o,e)=>{if(WindowState==WindowState.Minimized)Hide();};
         Closed+=(o,e)=>{
-            closed=true;
+            closed=true;updateTimer.Stop();
             CancelRetry();
             networkDebounce.Stop();
             NetworkChange.NetworkAddressChanged-=OnNetworkChanged;
@@ -435,6 +440,7 @@ public partial class Pulse : Window {
         try{var a=File.ReadAllLines(path);host.Text=a[0];low.Text=a[1];high.Text=a[2];}catch{}
         Open(true);
         Loaded+=(o,e)=>{
+            updateTimer.Start();CheckUpdates();
             if(!paused)StartLink();
             if(host.Text.Length>0)Apply(true);
             if(paused)Offline();

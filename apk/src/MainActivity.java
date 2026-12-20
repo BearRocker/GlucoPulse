@@ -19,7 +19,9 @@ public final class MainActivity extends Activity {
     private LinearLayout root;
     private TextView status,address,detail,sensor,help,route;
     private EditText ip;
-    private Button start,login,pair;
+    private Button start,login,pair,checkUpdates,release;
+    private TextView updateStatus;
+    private String previousUpdate="";
     private LinearLayout computers;
     private int secondary=0xff35353a,ink,accent;
     private SharedPreferences prefs;
@@ -248,6 +250,24 @@ public final class MainActivity extends Activity {
             prefs.edit().putBoolean("light",checked).apply();recreate();
         });
         button(appearance,getString(R.string.accent)+String.format("  #%06X",accent&0xffffff),true,v->chooseAccent());
+        LinearLayout updates=card();
+        label(updates,getString(R.string.updates)+" · "+Updates.installed(this),17,MINT,true,0);
+        Switch daily=add(updates,new Switch(this),8,-1);
+        daily.setMinHeight(dp(48));daily.setText(R.string.daily);daily.setTextColor(WHITE);
+        daily.setChecked(prefs.getBoolean("dailyUpdates",true));
+        daily.setOnCheckedChangeListener((v,checked)->{
+            prefs.edit().putBoolean("dailyUpdates",checked).apply();
+            if(checked)Updates.check(this,false);
+        });
+        updateStatus=label(updates,"",14,SOFT,false,4);
+        checkUpdates=button(updates,getString(R.string.check_updates),false,v->{
+            Updates.check(this,true);
+            renderUpdates();
+        });
+        release=button(updates,"",true,v->{
+            try{startActivity(Updates.releases());}
+            catch(ActivityNotFoundException ex){toast(getString(R.string.browser));}
+        });
         label(root,getString(R.string.background),13,SOFT,false,10);
         if(getSharedPreferences("link",0).getBoolean("enabled",false)&&!LinkService.running)command(null,null);
     }
@@ -318,7 +338,20 @@ public final class MainActivity extends Activity {
             });
         },"xDrip check").start();
     }
+    private void renderUpdates(){
+        String key=Updates.checking+"/"+Updates.status+"/"+Updates.available;
+        if(key.equals(previousUpdate))return;
+        previousUpdate=key;
+        checkUpdates.setEnabled(!Updates.checking);
+        checkUpdates.setText(Updates.checking?R.string.checking_update:R.string.check_updates);
+        updateStatus.setVisibility(Updates.status==0||Updates.checking?View.GONE:View.VISIBLE);
+        if(Updates.status!=0)updateStatus.setText(Updates.status);
+        release.setVisibility(Updates.available.isEmpty()?View.GONE:View.VISIBLE);
+        release.setText(getString(R.string.new_release)+" · "+Updates.available+" ↗");
+    }
     private final Runnable tick=new Runnable(){public void run(){
+        Updates.check(MainActivity.this,false);
+        renderUpdates();
         if(revision!=Devices.revision){
             if(LinkService.text==R.string.enabled)ip.setText("");
             drawDevices();
