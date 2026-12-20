@@ -18,46 +18,57 @@ GlucoPulse Link показывает на компьютере последне�
 
 <a name="ru-install"></a>
 
-### 1. Что скачать и как установить
+### 1. Установка
 
-Нужны приложение для Android и **один** виджет для вашего компьютера. Если виджетов несколько, установите подходящий на каждый компьютер.
+**Вам нужны два файла.** Один откройте на телефоне, второй — на компьютере. Если у вас Windows, достаточно запустить **`GlucoPulse-Setup.exe`**. Установщик уже содержит .NET и модуль Tailscale.
 
-| Устройство | Файл 1.7.0 | Что требуется |
-| --- | --- | --- |
-| Телефон | `GlucoPulse-Link.apk` | Android 8 или новее, 64-битная система ARM64, работающий [xDrip+](https://github.com/NightscoutFoundation/xDrip) |
-| ПК | `GlucoPulse-Windows.zip` | Windows 10 или 11 x64, .NET 10 Desktop Runtime x64 |
-| Mac | `GlucoPulse-macOS.zip` | macOS 13 или новее, Intel или Apple Silicon |
+| Где открыть | Какой файл выбрать |
+| --- | --- |
+| Телефон с Android 8 или новее (ARM64) | `GlucoPulse-Link.apk` |
+| Компьютер с Windows 10 или 11 (x64) | **`GlucoPulse-Setup.exe`** |
+| Mac с macOS 13 или новее (Intel или Apple Silicon) | `GlucoPulse-macOS.zip` |
 
-Если у вас уже есть файлы 1.7.0, переходите к установке. На [странице релизов](https://github.com/BearRocker/GlucoPulse/releases) проверьте номер версии **над** списком **Assets** (файлы выпуска). Названия файлов у разных версий совпадают. Если выпуска 1.7.0 ещё нет, готовые файлы этой версии оттуда скачать пока нельзя. В **Source code** и **Code → Download ZIP** лежат исходники. [Инструкция по сборке](BUILD.md) предназначена для разработчиков.
+**Где взять файлы.** Если вам уже передали сборку 1.7.0, начните с телефона. На [странице выпусков](https://github.com/BearRocker/GlucoPulse/releases) файлы появятся в разделе **Assets** под заголовком **1.7.0** после публикации. Пока там доступна [предыдущая версия 1.6.0](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.6.0) без нового установщика. Файлы **Source code** для установки не нужны.
+
+#### Сначала на телефоне
+
+1. Откройте [xDrip+](https://github.com/NightscoutFoundation/xDrip) и убедитесь, что видите свежий замер. Сенсор остаётся подключён к xDrip+.
+2. В xDrip+ откройте **Настройки → Взаимодействие с приложениями** (Inter-app settings). Включите **xDrip Web Service**. Похожий переключатель **Open Web Service** оставьте выключенным. [Где найти эти настройки](https://psonnera.github.io/xdrip_docs/use/interapp.html).
+3. В «Загрузках» телефона нажмите **GlucoPulse-Link.apk → Установить**. Если Android попросит разрешение на установку, дайте его только тому браузеру или файловому менеджеру, которым вы открыли доверенный файл. После установки разрешение можно отозвать.
+4. Откройте **GlucoPulse Link → Проверить xDrip+**. Если отобразилось время свежего замера, переходите к компьютеру. Если нет, откройте [подсказки для телефона](#ru-help).
+
+#### Если у вас Windows
+
+1. Если старая версия запущена, щёлкните правой кнопкой по значку у часов и выберите **Выход**.
+2. Откройте «Загрузки» и дважды нажмите **GlucoPulse-Setup.exe**. Если Windows скрывает окончания файлов, ищите **GlucoPulse-Setup**.
+3. Нажмите **Установить**. Дождитесь окончания установки, оставьте галочку запуска приложения и нажмите **Готово**.
+4. В следующий раз открывайте **GlucoPulse Link** с рабочего стола или из меню «Пуск». Установщик можно удалить. Чтобы удалить само приложение, найдите GlucoPulse Link в **Параметры → Приложения** и нажмите **Удалить**. Личные настройки и данные входа сохранятся.
+
+Теперь [свяжите телефон с компьютером](#ru-pair). Инструкцию для Mac можно пропустить.
+
+#### Если у вас Mac
+
+1. В «Загрузках» дважды нажмите **GlucoPulse-macOS.zip**. Если Safari уже распаковал архив, откройте появившуюся папку.
+2. Перетащите **GlucoPulse Link** в папку **Программы**. Откройте приложение из этой папки.
+3. Перейдите к [подключению телефона](#ru-pair). Если виджет открылся на английском, выберите **Settings → Language → Русский**.
 
 <details>
-<summary>Скачать предыдущую версию 1.6.0</summary>
+<summary>Windows или Mac предупреждает о неизвестном разработчике</summary>
 
-[Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) · [macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) · [Контрольные суммы Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt) · [Контрольные суммы Android и macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt)
+В предварительной версии Windows используется самоподписанный сертификат проекта. На Mac подпись локальная, приложение не проходило нотариальную проверку Apple. Система может не подтвердить издателя. Проверьте происхождение файла. Если оно вызывает сомнения или система сообщает о вредоносной программе, остановите установку. Не отключайте защиту компьютера и не добавляйте сертификат в доверенные.
 
-В 1.6.0 нет описанных ниже изменений мини-окна, восстановления сети и таймера Android.
+На Mac для проверенной копии после первой попытки запуска откройте **Системные настройки → Конфиденциальность и безопасность**. Если рядом с GlucoPulse есть кнопка открытия, воспользуйтесь ей. [Инструкция Apple](https://support.apple.com/ru-ru/102445).
 
 </details>
 
-#### На телефоне
+<details>
+<summary>У меня GlucoPulse-Windows.zip вместо установщика</summary>
 
-1. Убедитесь, что в xDrip+ уже появляются новые замеры. Подключать сенсор к GlucoPulse отдельно не нужно.
-2. В xDrip+ откройте **Настройки → Настройки взаимодействия с приложениями** (Inter-app settings). Названия в переводах отличаются. Найдите [настройки веб-сервиса](https://psonnera.github.io/xdrip_docs/use/interapp.html).
-3. Включите **xDrip Web Service**. Оставьте **Open Web Service** выключенным. Первый переключатель разрешает доступ на самом телефоне, второй открывает доступ из сети. Старые программы, которые обращались к xDrip+ напрямую по Wi-Fi, после этого могут потерять связь.
-4. Откройте скачанный APK в «Загрузках». Если Android запросит разрешение на установку из этого источника, выдайте его только доверенному браузеру или файловому менеджеру. Вернитесь к файлу, нажмите **Установить**. После установки разрешение можно отозвать. APK подписан ключом проекта.
-5. Откройте GlucoPulse Link. Чтобы сменить язык, нажмите название языка вверху. Нажмите **Проверить xDrip+**. Должно появиться время свежего замера. Если его нет, сначала проверьте [источник данных](#ru-help). Эта кнопка работает до входа в Tailscale.
+Это переносимая сборка. Для неё требуется [.NET Desktop Runtime 10.0.x для Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Установите эту среду, щёлкните правой кнопкой по архиву, выберите **Извлечь всё** и откройте **GlucoPulse.exe** из распакованной папки. Если у вас есть новый установщик, используйте его и пропустите эти шаги.
 
-#### На Windows
+Предыдущая версия 1.6.0 · [Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) · [macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) · [Контрольные суммы Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt) · [Контрольные суммы Android и macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt)
 
-1. На [странице Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) найдите **.NET Desktop Runtime 10.0.x**. В строке **Windows** выберите установщик **x64**. Запустите его и завершите установку. Если эта среда уже установлена, пропустите шаг.
-2. Щёлкните правой кнопкой по ZIP → **Извлечь всё**. Выберите постоянную папку, например «Документы → GlucoPulse».
-3. Откройте распакованную папку и дважды нажмите **`GlucoPulse.exe`**. Если расширения скрыты, это файл «GlucoPulse» типа «Приложение». Сетевой модуль PulseLink уже встроен. EXE без цифровой подписи издателя. При предупреждении проверьте источник файла, не отключайте защиту Windows.
-
-#### На Mac
-
-1. Дважды нажмите ZIP в Finder. Перенесите **GlucoPulse Link.app** в «Программы» и откройте оттуда. Finder может скрывать окончание `.app`.
-2. У приложения локальная подпись, оно не прошло нотариальную проверку Apple. Если macOS не может подтвердить разработчика, проверьте источник файла. Для доверенной копии после первой попытки запуска откройте **Системные настройки → Конфиденциальность и безопасность** и воспользуйтесь кнопкой открытия рядом с названием приложения, если она доступна. [Инструкция Apple](https://support.apple.com/ru-ru/102445). При предупреждении о вредоносном ПО остановитесь.
-3. Оставьте виджет открытым. На Mac и Windows язык выбирается в **Settings → Language → Русский**.
+</details>
 
 <a name="ru-pair"></a>
 
@@ -177,7 +188,7 @@ GlucoPulse Link показывает на компьютере последне�
 ### 8. Обновление с предыдущей версии
 
 1. На Android установите новый APK поверх старого, чтобы сохранить настройки. Если подпись не совпадает, сначала проверьте происхождение файла. Удаление приложения может потребовать повторного входа и привязки.
-2. Завершите виджет. На Windows замените `GlucoPulse.exe` в его папке. На Mac замените приложение целиком. Сохраните прежнюю копию до проверки новой. Если раньше использовали мост Termux, после перехода остановите его и отключите его автозапуск.
+2. Завершите виджет. На Windows запустите новый `GlucoPulse-Setup.exe`. Если раньше пользовались ZIP, после установки запускайте виджет через «Пуск». На Mac замените приложение целиком. Сохраните прежнюю копию до проверки новой. Если раньше использовали мост Termux, после перехода остановите его и отключите его автозапуск.
 3. Проверьте выбранные компьютеры, пороги, интервал, автозапуск и таймер Android. Повторите [проверку связи и уведомлений](#ru-check).
 
 ---
@@ -194,46 +205,57 @@ GlucoPulse Link shows the latest xDrip+ glucose reading, measurement time and tr
 
 <a name="en-install"></a>
 
-### 1. Download and install
+### 1. Installation
 
-You need the Android app and **one** widget for your computer. Install the matching widget on each additional computer.
+**You need two files.** Open one on your phone and the other on your computer. On Windows, just run **`GlucoPulse-Setup.exe`**. It includes .NET and the Tailscale component.
 
-| Device | 1.7.0 file | Requirements |
-| --- | --- | --- |
-| Phone | `GlucoPulse-Link.apk` | Android 8 or later, 64-bit ARM64 system, [xDrip+](https://github.com/NightscoutFoundation/xDrip) receiving readings |
-| PC | `GlucoPulse-Windows.zip` | Windows 10 or 11 x64, .NET 10 Desktop Runtime x64 |
-| Mac | `GlucoPulse-macOS.zip` | macOS 13 or later, Intel or Apple Silicon |
+| Open on | File to choose |
+| --- | --- |
+| Android 8 or later (ARM64) | `GlucoPulse-Link.apk` |
+| Windows 10 or 11 (x64) | **`GlucoPulse-Setup.exe`** |
+| macOS 13 or later (Intel or Apple Silicon) | `GlucoPulse-macOS.zip` |
 
-If you already have the 1.7.0 files, continue below. On the [releases page](https://github.com/BearRocker/GlucoPulse/releases), check the version **above** the **Assets** list. Different releases use the same filenames. Until 1.7.0 appears there, its installers are unavailable on that page. **Source code** and **Code → Download ZIP** contain source files. Developers can follow the [build instructions](BUILD.md).
+**Where to get the files.** If you already have the 1.7.0 preview, start with your phone. Once published, the files will appear under **Assets** in the **1.7.0** entry on the [releases page](https://github.com/BearRocker/GlucoPulse/releases). The [previous release, 1.6.0](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.6.0), predates the new installer. Skip the **Source code** downloads.
+
+#### Start on your phone
+
+1. Open [xDrip+](https://github.com/NightscoutFoundation/xDrip) and check that you have a recent reading. Leave the sensor connected to xDrip+.
+2. In xDrip+, go to **Settings → Inter-app settings**. Turn on **xDrip Web Service**. Leave the similarly named **Open Web Service** off. [Find these settings](https://psonnera.github.io/xdrip_docs/use/interapp.html).
+3. In Downloads, tap **GlucoPulse-Link.apk → Install**. If Android asks for permission, allow installation only for the browser or file manager you used to open the trusted file. You can revoke this permission afterwards.
+4. Open **GlucoPulse Link → Check xDrip+**. If you see a recent measurement time, continue on your computer. Otherwise, [check the phone first](#en-help).
+
+#### If you use Windows
+
+1. If an older copy is running, right-click its icon next to the clock and choose **Exit**.
+2. Open Downloads and double-click **GlucoPulse-Setup.exe**. If Windows hides file extensions, look for **GlucoPulse-Setup**.
+3. Click **Install**. Wait for setup to finish, leave the launch option checked and click **Finish**.
+4. Next time, open **GlucoPulse Link** from your desktop or Start menu. You can delete the installer. To remove the app, find GlucoPulse Link under **Settings → Apps** and click **Uninstall**. Your preferences and sign-in data remain on the computer.
+
+Now [pair your phone and computer](#en-pair). You can skip the Mac instructions.
+
+#### If you use a Mac
+
+1. Double-click **GlucoPulse-macOS.zip** in Downloads. If Safari already extracted it, open the resulting folder.
+2. Drag **GlucoPulse Link** to **Applications**. Open the app from there.
+3. Continue to [pairing](#en-pair). If the widget opens in Russian, select **Настройки → Язык → English**.
 
 <details>
-<summary>Download the previous release, 1.6.0</summary>
+<summary>Windows or macOS warns about an unknown publisher</summary>
 
-[Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) · [macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) · [Windows checksums](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt) · [Android and macOS checksums](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt)
+The Windows preview uses a self-signed project certificate. The Mac app is ad hoc signed and has not been notarized by Apple. Your system may be unable to verify the publisher. Check where the file came from. Stop if you are unsure or if your system reports malware. Keep device protection enabled and leave the certificate out of your trusted store.
 
-1.6.0 predates the compact view, network recovery and Android timer changes described below.
+For a trusted Mac copy, after the first launch attempt go to **System Settings → Privacy & Security**. If **Open Anyway** appears next to GlucoPulse, use it to open the app. See [Apple’s instructions](https://support.apple.com/en-us/102445).
 
 </details>
 
-#### On your phone
+<details>
+<summary>I have GlucoPulse-Windows.zip instead of the installer</summary>
 
-1. Confirm that xDrip+ is receiving new readings. The sensor stays connected to xDrip+.
-2. In xDrip+, open **Settings → Inter-app settings** and find the [web service options](https://psonnera.github.io/xdrip_docs/use/interapp.html). Names can vary by version.
-3. Enable **xDrip Web Service**. Leave **Open Web Service** off. The first lets apps on the phone read the data. The second exposes the service to other devices. Older clients that connect directly over Wi-Fi may lose access when you turn it off.
-4. Open the APK from Downloads. If Android requests permission to install from this source, grant it only to your trusted browser or file manager. Return to the file and tap **Install**. You can revoke this permission afterwards. The project signs the APK with its own key.
-5. Open GlucoPulse Link. Tap the language name at the top to switch languages. Tap **Check xDrip+**. Look for a recent measurement time. If it is missing, [check the source](#en-help) before you continue. This check works before Tailscale sign-in.
+This is the portable build. It requires [.NET Desktop Runtime 10.0.x for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Install the runtime, right-click the ZIP, select **Extract All** and open **GlucoPulse.exe** in the extracted folder. If you have the new installer, use it and skip these steps.
 
-#### On Windows
+Previous release 1.6.0 · [Android](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Link.apk) · [Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-Windows.zip) · [macOS](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/GlucoPulse-macOS.zip) · [Windows checksums](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS.txt) · [Android and macOS checksums](https://github.com/BearRocker/GlucoPulse/releases/download/v1.6.0/SHA256SUMS-macOS-Android.txt)
 
-1. On the [Microsoft download page](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), find **.NET Desktop Runtime 10.0.x**. In the **Windows** row, select the **x64** installer and run it. Skip this step if you already have this runtime.
-2. Right-click the ZIP and choose **Extract All**. Use a permanent folder such as Documents → GlucoPulse.
-3. Open that folder and double-click **`GlucoPulse.exe`**. If Windows hides extensions, look for “GlucoPulse” with type “Application”. The EXE includes the PulseLink networking component. The executable is unsigned. If Windows warns you about the publisher, check the source and keep Windows protection enabled.
-
-#### On Mac
-
-1. Double-click the ZIP in Finder. Move **GlucoPulse Link.app** to Applications and open it there. Finder may hide the `.app` extension.
-2. The app is ad hoc signed and has not been notarized by Apple. If macOS cannot verify the developer, check where the file came from. For a trusted copy, after the first launch attempt go to **System Settings → Privacy & Security** and use **Open Anyway** beside the app if available. See [Apple’s instructions](https://support.apple.com/en-us/102445). Stop if macOS reports malware.
-3. Keep the widget open. To switch from Russian on Mac or Windows, choose **Настройки → Язык → English**.
+</details>
 
 <a name="en-pair"></a>
 
@@ -353,5 +375,5 @@ Start with the phone, then check pairing and finally the widget.
 ### 8. Updating from a previous version
 
 1. Install the new Android APK over the existing app to preserve settings. If signatures differ, check the file source first. Uninstalling may require a new sign-in and pairing.
-2. Quit the widget. On Windows replace `GlucoPulse.exe` in its folder. On Mac replace the entire app. Keep the old copy until the new one works. If you used a Termux bridge, stop it and disable its boot script after switching.
+2. Quit the widget. On Windows run the new `GlucoPulse-Setup.exe`. If you previously used the ZIP, use the Start menu shortcut after installation. On Mac replace the entire app. Keep the old copy until the new one works. If you used a Termux bridge, stop it and disable its boot script after switching.
 3. Check selected computers, thresholds, refresh interval, startup and the Android timer. Repeat the [connection and alert checks](#en-check).

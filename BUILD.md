@@ -30,3 +30,11 @@ sh build-win.sh
 ```
 
 Run the [Android APK build](apk/BUILD.md) from the project root using the phone binary produced above. Ship GlucoPulse.app as GlucoPulse Link.app, and outputs/Windows/GlucoPulse.exe (requires .NET 10 Desktop Runtime x64). Include README.md and NOTICE.txt in the Mac archive. Windows embeds NOTICE.txt and work/link-windows-amd64 in the EXE. Run `go test -tags ts_omit_logtail .` inside `bridge` to test device access and a local Tailscale network. For the Swift decoding checks build main.swift with -DTEST. For a GUI layout smoke test use -DUITEST.
+
+## Windows installer from macOS
+
+Build the Windows Go helper as above. Install NSIS 3 (Homebrew package `makensis`), Python 3 and the .NET 10 SDK. Run `sh desktop/build-setup.sh` from the project root. It produces `outputs/GlucoPulse-Setup.exe` for Windows x64, with the .NET and Windows Desktop runtimes included. The portable ZIP build described above remains framework-dependent.
+
+For Authenticode, install `osslsigncode` and export `GP_WIN_CERT` and `GP_WIN_KEY` as paths to the PEM certificate chain and its private key outside this repository. For a CA-issued certificate, set `GP_WIN_CA` to the verification CA bundle and `GP_WIN_TIMESTAMP` to your RFC 3161 service. Without a CA bundle the script verifies against the certificate file provided for the preview. The build signs the embedded helper before publishing, then the app, uninstaller and installer. Do not distribute any private key.
+
+For macOS, set `MAC_SIGN_IDENTITY` to a Developer ID Application identity before running `sh build-mac.sh` in `desktop`. The build enables Hardened Runtime and verifies the signature. Without an identity it uses ad hoc signing. Notarization is a separate release step.

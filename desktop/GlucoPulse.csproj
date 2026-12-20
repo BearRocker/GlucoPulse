@@ -9,12 +9,13 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <DebugType>embedded</DebugType>
+    <PulseLinkPath Condition="'$(PulseLinkPath)' == ''">../work/link-windows-amd64</PulseLinkPath>
     <ApplicationIcon>Pulse.ico</ApplicationIcon>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="ru.json" LogicalName="ru.json" />
-    <EmbeddedResource Include="../work/link-windows-amd64" LogicalName="PulseLink.exe" />
+    <EmbeddedResource Include="$(PulseLinkPath)" LogicalName="PulseLink.exe" />
     <EmbeddedResource Include="../NOTICE.txt" LogicalName="NOTICE.txt" />
   </ItemGroup>
 </Project>

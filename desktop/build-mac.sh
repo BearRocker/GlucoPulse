@@ -8,5 +8,11 @@ for arch in arm64 x86_64; do
 done
 lipo -create arm64 x86_64 -output $d/MacOS/GlucoPulse
 lipo -create ../work/link-darwin-arm64 ../work/link-darwin-amd64 -output "$d/MacOS/PulseLink"
-codesign --force -s - "$d/MacOS/PulseLink"
-codesign --force -s - GlucoPulse.app
+if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
+    set -- --sign "$MAC_SIGN_IDENTITY" --timestamp
+else
+    set -- --sign - --timestamp=none
+fi
+codesign --force --options runtime "$@" "$d/MacOS/PulseLink"
+codesign --force --options runtime "$@" GlucoPulse.app
+codesign --verify --deep --strict GlucoPulse.app
