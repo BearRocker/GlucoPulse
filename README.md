@@ -41,8 +41,9 @@ GlucoPulse Link показывает на компьютере последне�
 
 1. Если старая версия запущена, щёлкните правой кнопкой по значку у часов и выберите **Выход**.
 2. Откройте «Загрузки» и дважды нажмите **GlucoPulse-Setup.exe**. Если Windows скрывает окончания файлов, ищите **GlucoPulse-Setup**.
-3. Нажмите **Установить**. Дождитесь окончания установки, оставьте галочку запуска приложения и нажмите **Готово**.
-4. В следующий раз открывайте **GlucoPulse Link** с рабочего стола или из меню «Пуск». Установщик можно удалить. Чтобы удалить само приложение, найдите GlucoPulse Link в **Параметры → Приложения** и нажмите **Удалить**. Личные настройки и данные входа сохранятся.
+3. Нажмите **Далее**. Оставьте предложенную папку или нажмите **Обзор** и выберите другую, например `D:\Программы\GlucoPulse Link`. Если установщик сообщает, что нет доступа на запись, выберите папку в своём профиле.
+4. Нажмите **Установить**. Дождитесь окончания установки, оставьте галочку запуска приложения и нажмите **Готово**. При обновлении установщик предложит ту же папку. Если выберете другую, старая копия останется на месте.
+5. В следующий раз открывайте **GlucoPulse Link** с рабочего стола или из меню «Пуск». Установщик можно удалить. Чтобы удалить само приложение, найдите GlucoPulse Link в **Параметры → Приложения** и нажмите **Удалить**. Личные настройки и данные входа сохранятся.
 
 Теперь [свяжите телефон с компьютером](#ru-pair). Инструкцию для Mac можно пропустить.
 
@@ -233,8 +234,9 @@ GlucoPulse Link shows the latest xDrip+ glucose reading, measurement time and tr
 
 1. If an older copy is running, right-click its icon next to the clock and choose **Exit**.
 2. Open Downloads and double-click **GlucoPulse-Setup.exe**. If Windows hides file extensions, look for **GlucoPulse-Setup**.
-3. Click **Install**. Wait for setup to finish, leave the launch option checked and click **Finish**.
-4. Next time, open **GlucoPulse Link** from your desktop or Start menu. You can delete the installer. To remove the app, find GlucoPulse Link under **Settings → Apps** and click **Uninstall**. Your preferences and sign-in data remain on the computer.
+3. Click **Next**. Keep the suggested folder or click **Browse** to choose another one, such as `D:\Apps\GlucoPulse Link`. If setup cannot write to the folder, choose one in your user profile.
+4. Click **Install**. Wait for setup to finish, leave the launch option checked and click **Finish**. Updates default to the same folder. If you choose a different one, the previous copy stays in its original folder.
+5. Next time, open **GlucoPulse Link** from your desktop or Start menu. You can delete the installer. To remove the app, find GlucoPulse Link under **Settings → Apps** and click **Uninstall**. Your preferences and sign-in data remain on the computer.
 
 Now [pair your phone and computer](#en-pair). You can skip the Mac instructions.
 
