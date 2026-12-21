@@ -42,6 +42,19 @@ func decode(_ data: Data, low: Double, high: Double, now: Date = Date()) throws 
                       detail:minutes < 0 ? "Measured at  "+DateFormatter.localizedString(from:time,dateStyle:.short,timeStyle:.short) : f.string(from:time)+"   •   \(Int(minutes)) min ago",
                       value:String(format:"%.1f",x)+" "+arrow,normal:x>low && x<high)
 }
+enum QuietHours {
+    static let start = 22 * 60, end = 7 * 60
+    static func contains(_ minute:Int, from:Int, to:Int)->Bool {
+        from <= to ? (minute >= from && minute < to) : (minute >= from || minute < to)
+    }
+
+    // Use a fixed UTC day for editing, including times skipped by daylight saving.
+    static func time(_ minutes:Binding<Int>)->Binding<Date>{
+        Binding(get:{Date(timeIntervalSinceReferenceDate:Double(minutes.wrappedValue)*60)},
+                set:{minutes.wrappedValue=Int($0.timeIntervalSinceReferenceDate/60+1440)%1440})
+    }
+}
+
 final class Model: ObservableObject {
     @Published var zoom=UserDefaults.standard.object(forKey:"zoom18") as? Double ?? 1 {
         didSet{UserDefaults.standard.set(zoom,forKey:"zoom18")}
@@ -100,8 +113,11 @@ final class Model: ObservableObject {
     func play(_ name:String){
         let settings=UserDefaults.standard
         let key=soundKey(name)
-        let hour=Calendar.current.component(.hour,from:Date())
-        let night=settings.bool(forKey:"night18") && (hour>=22 || hour<7)
+        let clock=Calendar.current.dateComponents([.hour,.minute],from:Date())
+        let now=(clock.hour ?? 0)*60+(clock.minute ?? 0)
+        let night=settings.bool(forKey:"night18") && QuietHours.contains(now,
+            from:settings.object(forKey:"quietStart") as? Int ?? QuietHours.start,
+            to:settings.object(forKey:"quietEnd") as? Int ?? QuietHours.end)
         let custom=settings.string(forKey:key) ?? ""
         player=custom.isEmpty ? nil:NSSound(contentsOfFile:custom,byReference:false)
         if player==nil {
@@ -789,6 +805,8 @@ struct Options18:View {
     @AppStorage("trendAlerts18") var trends=false
     @AppStorage("restore18") var restore=false
     @AppStorage("night18") var night=false
+    @AppStorage("quietStart") var quietStart=QuietHours.start
+    @AppStorage("quietEnd") var quietEnd=QuietHours.end
     @State var changed=0
     @AppStorage("snap18") var snap=true
     var report:String {
@@ -821,13 +839,24 @@ struct Options18:View {
                 ColorPicker(model.tr("High"),selection:model.binding(\.highColor),supportsOpacity:false)
             }
             Divider()
+            Text(model.tr("Notifications")).font(.headline)
             Picker(model.tr("Repeat (min)"),selection:$interval){
                 ForEach([5,10,15,30,60],id:\.self){ Text(String($0)) }
             }.pickerStyle(.segmented)
             Toggle(model.tr("Rapid rise / fall (↑↑ ↓↓)"),isOn:$trends)
             Toggle(model.tr("Connection restored"),isOn:$restore)
-            Toggle(model.tr("22–07 · quieter except low/high"),isOn:$night)
+            Toggle(model.tr("Quiet hours"),isOn:$night)
+            if night {
+                HStack(spacing:18) {
+                    DatePicker(model.tr("From"),selection:QuietHours.time($quietStart),displayedComponents:.hourAndMinute)
+                    DatePicker(model.tr("Until"),selection:QuietHours.time($quietEnd),displayedComponents:.hourAndMinute)
+                }.environment(\.timeZone,TimeZone(secondsFromGMT:0)!)
+                 .environment(\.locale,Locale(identifier:model.language=="ru" ? "ru_RU":"en_GB"))
+                Text(model.tr(quietStart==quietEnd ? "Choose different times to enable quiet hours." : "Low and high glucose alerts keep their usual volume. Other sounds play at 25%."))
+                    .font(.callout).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
             Divider()
+            Text(model.tr("Alert sounds")).font(.headline)
             ForEach(["Low glucose","High glucose","Rapid rise","Connection restored","Other alerts"],id:\.self){ name in
                 let key=soundKey(name)
                 HStack{
@@ -985,6 +1014,14 @@ struct MiniReading:View {
     }
 }
 
+// Snap only when approaching an edge. A short drag away must stay detached.
+func dropCoordinate(_ start:CGFloat,_ end:CGFloat,_ near:CGFloat,_ far:CGFloat)->CGFloat {
+    for edge in [near,far] where abs(end-edge)<12 && abs(end-edge)<abs(start-edge) {
+        return edge
+    }
+    return end
+}
+
 final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     let model=Model()
     private let pathMonitor=NWPathMonitor()
@@ -1016,19 +1053,30 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     func positionKey(_ screen:NSScreen)->String{
         "mini18."+String(describing:screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] ?? screen.localizedName)
     }
-    func windowDidMove(_ notification:Notification){
-        guard let panel=notification.object as? MiniPanel,let screen=panel.screen,
-              NSEvent.pressedMouseButtons != 0, !model.locked else{return}
-        let bounds=screen.visibleFrame
-        var f=panel.frame
-        if UserDefaults.standard.object(forKey:"snap18") as? Bool ?? true {
-            if abs(f.minX-bounds.minX)<12{f.origin.x=bounds.minX}
-            if abs(f.maxX-bounds.maxX)<12{f.origin.x=bounds.maxX-f.width}
-            if abs(f.minY-bounds.minY)<12{f.origin.y=bounds.minY}
-            if abs(f.maxY-bounds.maxY)<12{f.origin.y=bounds.maxY-f.height}
-            if panel.frame != f{panel.setFrame(f,display:true)}
+    private var dragTimer:Timer?
+    func windowWillMove(_ notification:Notification){
+        guard let panel=notification.object as? MiniPanel, dragTimer==nil,
+              NSEvent.pressedMouseButtons & 1 != 0, !model.locked else{return}
+        let origin=panel.frame.origin
+        // AppKit runs its own drag loop, even when the pointer leaves the panel.
+        // Never reposition the window while the mouse is held down.
+        let timer=Timer(timeInterval:1.0/30,repeats:true){[weak self] timer in
+            guard NSEvent.pressedMouseButtons & 1 == 0 else{return}
+            timer.invalidate()
+            guard let self else{return}
+            self.dragTimer=nil
+            guard let screen=self.mini.screen, !self.model.locked else{return}
+            var frame=self.mini.frame
+            if UserDefaults.standard.object(forKey:"snap18") as? Bool ?? true {
+                let bounds=screen.visibleFrame
+                frame.origin.x=dropCoordinate(origin.x,frame.minX,bounds.minX,bounds.maxX-frame.width)
+                frame.origin.y=dropCoordinate(origin.y,frame.minY,bounds.minY,bounds.maxY-frame.height)
+                if self.mini.frame != frame{self.mini.setFrameOrigin(frame.origin)}
+            }
+            UserDefaults.standard.set(NSStringFromPoint(self.mini.frame.origin),forKey:self.positionKey(screen))
         }
-        UserDefaults.standard.set(NSStringFromPoint(f.origin),forKey:positionKey(screen))
+        dragTimer=timer
+        RunLoop.main.add(timer,forMode:.common)
     }
     @objc func reveal(){
         mini.orderOut(nil)
@@ -1297,6 +1345,13 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
 }
 #if TEST
+for (start,end,expected) in [(0,2,2),(2,5,5),(100,7,0),(500,498,498),(450,490,500),(20,12,12)] {
+    precondition(dropCoordinate(CGFloat(start),CGFloat(end),0,500)==CGFloat(expected))
+}
+for (start,end,now,active) in [(1320,420,1319,false),(1320,420,1320,true),(1320,420,0,true),
+    (1320,420,420,false),(735,800,735,true),(735,800,800,false),(0,0,500,false)] {
+    precondition(QuietHours.contains(now,from:start,to:end)==active)
+}
 precondition(signInURL("https://login.tailscale.com/a/example") != nil)
 precondition(signInURL("https://example.org/a/example") == nil)
 precondition(signInURL("https://login.tailscale.com:8443/a/example") == nil)

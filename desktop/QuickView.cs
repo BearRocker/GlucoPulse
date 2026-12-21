@@ -16,17 +16,20 @@ public partial class QuickView : Window {
         SetStyle(handle,-20,enabled && keep.IsChecked==true?style|32:style&~32);
     }
     string PositionKey(Forms.Screen screen)=>"Quick18."+screen.DeviceName.Replace("\\","_");
-    void SavePosition(){
+    static double DropCoordinate(double start,double end,double near,double far){
+        if(Math.Abs(end-near)<12 && Math.Abs(end-near)<Math.Abs(start-near))return near;
+        if(Math.Abs(end-far)<12 && Math.Abs(end-far)<Math.Abs(start-far))return far;
+        return end;
+    }
+    void SavePosition(Point start){
         var area=Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
         var bounds=area.WorkingArea;
         var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
         if(Snap){
             double l=bounds.Left/dpi.DpiScaleX,t=bounds.Top/dpi.DpiScaleY;
             double r=bounds.Right/dpi.DpiScaleX-ActualWidth,b=bounds.Bottom/dpi.DpiScaleY-ActualHeight;
-            if(Math.Abs(Left-l)<12)Left=l;
-            if(Math.Abs(Left-r)<12)Left=r;
-            if(Math.Abs(Top-t)<12)Top=t;
-            if(Math.Abs(Top-b)<12)Top=b;
+            Left=DropCoordinate(start.X,Left,l,r);
+            Top=DropCoordinate(start.Y,Top,t,b);
         }
         try{Microsoft.Win32.Registry.SetValue(@"HKEY_CURRENT_USER\Software\GlucoPulse",PositionKey(area),new Point(Left,Top).ToString(System.Globalization.CultureInfo.InvariantCulture));}catch{}
     }
@@ -61,7 +64,7 @@ public partial class QuickView : Window {
         };
         MouseLeftButtonDown += (_, e) => {
             if (Locked || history.IsMouseOver || opacityPanel.IsMouseOver || adjust.IsMouseOver || expand.IsMouseOver || keep.IsMouseOver) return;
-            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) {DragMove();SavePosition();}
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) {var start=new Point(Left,Top);DragMove();SavePosition(start);}
         };
         Closing += (_, e) => {
             if (!AllowClose) { e.Cancel = true; Hide(); }
@@ -90,8 +93,8 @@ public partial class QuickView : Window {
         try{
             if(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\GlucoPulse",PositionKey(Forms.Screen.FromPoint(cursor)),null) is string saved){
                 var pos=Point.Parse(saved);
-                Left=Math.Clamp(pos.X,left,Math.Max(left,area.Right/dpi.DpiScaleX-ActualWidth-8));
-                Top=Math.Clamp(pos.Y,top,Math.Max(top,area.Bottom/dpi.DpiScaleY-ActualHeight-8));
+                Left=Math.Clamp(pos.X,left-8,Math.Max(left-8,area.Right/dpi.DpiScaleX-ActualWidth));
+                Top=Math.Clamp(pos.Y,top-8,Math.Max(top-8,area.Bottom/dpi.DpiScaleY-ActualHeight));
             }
         }catch{}
         Activate();

@@ -23,6 +23,13 @@ public partial class Pulse {
         public bool Trend {get;set;}
         public bool Restore {get;set;}
         public bool Night {get;set;}
+        public int QuietStart {get;set;}=22*60;
+        public int QuietEnd {get;set;}=7*60;
+        public bool QuietAt(DateTime local){
+            int minute=local.Hour*60+local.Minute;
+            return Night && (QuietStart<=QuietEnd ? minute>=QuietStart && minute<QuietEnd
+                                                  : minute>=QuietStart || minute<QuietEnd);
+        }
         public Dictionary<string,string> Sounds {get;set;}=new();
     }
     Preferences prefs=new();
@@ -73,6 +80,8 @@ public partial class Pulse {
             if(saved!=null && saved.Mode is >=0 and <=2 && saved.Hours is 1 or 3 or 6 or 12 or 24 &&
                saved.Repeat is 5 or 10 or 15 or 30 or 60 && saved.Sounds!=null)prefs=saved;
         }catch{}
+        if(prefs.QuietStart is <0 or >=1440)prefs.QuietStart=22*60;
+        if(prefs.QuietEnd is <0 or >=1440)prefs.QuietEnd=7*60;
         prefs.Zoom=Math.Clamp(prefs.Zoom,.75,2);
         prefs.Paper=Math.Clamp(prefs.Paper,.1,1);
         SystemEvents.UserPreferenceChanged+=ThemeChanged;
@@ -166,7 +175,7 @@ public partial class Pulse {
         try{
             if(!File.Exists(file)){System.Media.SystemSounds.Exclamation.Play();return;}
             player.Open(new Uri(file));
-            player.Volume=prefs.Night && (DateTime.Now.Hour>=22||DateTime.Now.Hour<7) && key!="Low glucose" && key!="High glucose"?.25:1;
+            player.Volume=prefs.QuietAt(DateTime.Now) && key!="Low glucose" && key!="High glucose"?.25:1;
             player.Play();
         }catch{System.Media.SystemSounds.Exclamation.Play();}
     }
@@ -174,10 +183,11 @@ public partial class Pulse {
         var stack=new StackPanel{Margin=new Thickness(16)};
         var panel=new Window{Title=T("Alerts & diagnostics"),Width=430,Height=570,Topmost=true,
             WindowStartupLocation=WindowStartupLocation.CenterScreen,Content=new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
-        stack.Children.Add(new TextBlock{Text=T("Repeat (min)")});
-        var repeat=new ComboBox{ItemsSource=new[]{5,10,15,30,60},SelectedItem=prefs.Repeat,Margin=new Thickness(0,5,0,6)};
-        repeat.SelectionChanged+=(_,_)=>{prefs.Repeat=(int)repeat.SelectedItem;SaveDisplay();};
-        stack.Children.Add(repeat);
+        void Heading(string label){
+            stack.Children.Add(new TextBlock{Text=T(label),FontWeight=FontWeights.SemiBold,
+                FontSize=15,Margin=new Thickness(0,stack.Children.Count==0?0:16,0,8)});
+        }
+        Heading("Widget");
         void Option(string label,bool initial,Action<bool> apply){
             var check=new CheckBox{Content=T(label),IsChecked=initial,Margin=new Thickness(0,5,0,5)};
             check.Click+=(_,_)=>{apply(check.IsChecked==true);SaveDisplay();};
@@ -213,9 +223,54 @@ public partial class Pulse {
         Choose("Normal",accent,c=>custom=c);
         Choose("High",Tint("High glucose"),c=>prefs.HighColor=c.ToArgb());
         stack.Children.Add(colors);
+        Heading("Notifications");
+        stack.Children.Add(new TextBlock{Text=T("Repeat (min)")});
+        var repeat=new ComboBox{ItemsSource=new[]{5,10,15,30,60},SelectedItem=prefs.Repeat,Margin=new Thickness(0,5,0,6)};
+        repeat.SelectionChanged+=(_,_)=>{prefs.Repeat=(int)repeat.SelectedItem;SaveDisplay();};
+        stack.Children.Add(repeat);
         Option("Rapid rise / fall (↑↑ ↓↓)",prefs.Trend,b=>prefs.Trend=b);
         Option("Connection restored",prefs.Restore,b=>prefs.Restore=b);
-        Option("22–07 · quieter except low/high",prefs.Night,b=>prefs.Night=b);
+        var quiet=new StackPanel();
+        Option("Quiet hours",prefs.Night,b=>{
+            prefs.Night=b;
+            quiet.Visibility=b?Visibility.Visible:Visibility.Collapsed;
+        });
+        quiet.Visibility=prefs.Night?Visibility.Visible:Visibility.Collapsed;
+        stack.Children.Add(quiet);
+        var times=new WrapPanel();
+        var note=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,0)};
+        quiet.Children.Add(times);
+        quiet.Children.Add(note);
+        void Explain(){
+            note.Text=T(prefs.QuietStart==prefs.QuietEnd?"Choose different times to enable quiet hours.":
+                "Low and high glucose alerts keep their usual volume. Other sounds play at 25%.");
+        }
+        void TimeField(string label,int value,Action<int> change){
+            var row=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,16,0)};
+            times.Children.Add(row);
+            row.Children.Add(new TextBlock{Text=T(label),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0)});
+            ComboBox Digits(int count,int current){
+                var field=new ComboBox{Width=60,ItemsSource=Enumerable.Range(0,count).Select(n=>n.ToString("00")).ToArray(),
+                    SelectedIndex=current,MaxDropDownHeight=240};
+                System.Windows.Automation.AutomationProperties.SetName(field,T(label)+(count==24?" HH":" mm"));
+                row.Children.Add(field);
+                return field;
+            }
+            var hour=Digits(24,value/60);
+            row.Children.Add(new TextBlock{Text=":",VerticalAlignment=VerticalAlignment.Center});
+            var minute=Digits(60,value%60);
+            void Update(object sender,SelectionChangedEventArgs args){
+                if(hour.SelectedIndex<0 || minute.SelectedIndex<0)return;
+                change(60*hour.SelectedIndex+minute.SelectedIndex);
+                Explain();SaveDisplay();
+            }
+            hour.SelectionChanged+=Update;
+            minute.SelectionChanged+=Update;
+        }
+        TimeField("From",prefs.QuietStart,n=>prefs.QuietStart=n);
+        TimeField("Until",prefs.QuietEnd,n=>prefs.QuietEnd=n);
+        Explain();
+        Heading("Alert sounds");
         foreach(var key in new[]{"Low glucose","High glucose","Rapid rise / fall (↑↑ ↓↓)","Connection restored","Other alerts"}){
             var row=new DockPanel();
             void Right(Button b){DockPanel.SetDock(b,Dock.Right);row.Children.Add(b);}
@@ -230,7 +285,7 @@ public partial class Pulse {
             row.Children.Add(new TextBlock{Text=T(key),VerticalAlignment=VerticalAlignment.Center});
             stack.Children.Add(row);
         }
-        stack.Children.Add(new TextBlock{Text=T("Diagnostics"),FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,4)});
+        Heading("Diagnostics");
         var state=new TextBlock{TextWrapping=TextWrapping.Wrap};
         stack.Children.Add(state);
         var report=new TextBox{Height=90,IsReadOnly=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
