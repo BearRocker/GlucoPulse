@@ -31,6 +31,18 @@ sh build-win.sh
 
 Run the [Android APK build](apk/BUILD.md) from the project root using the phone binary produced above. Ship GlucoPulse.app as GlucoPulse Link.app, and outputs/Windows/GlucoPulse.exe (requires .NET 10 Desktop Runtime x64). Include README.md and NOTICE.txt in the Mac archive. Windows embeds NOTICE.txt and work/link-windows-amd64 in the EXE. Run `go test -tags ts_omit_logtail .` inside `bridge` to test device access and a local Tailscale network. For the Swift decoding checks build main.swift with -DTEST. For a GUI layout smoke test use -DUITEST.
 
+## macOS disk image
+
+After building the universal app, run the following from the repository root on macOS with Python 3.12 or later.
+
+```bash
+python3 -m venv work/dmg-env
+work/dmg-env/bin/python -m pip install dmgbuild==2.0.0
+PATH="$PWD/work/dmg-env/bin:$PATH" sh desktop/build-dmg.sh
+```
+
+The script generates a bilingual Finder layout, places the app and an Applications shortcut in `outputs/GlucoPulse-macOS.dmg`, and verifies the mounted bundle. Set `MAC_SIGN_IDENTITY` before building both the app and the image to sign both with Developer ID. Notarization remains a separate step.
+
 ## Windows installer from macOS
 
 Build the Windows Go helper as above. Install NSIS 3 (Homebrew package `makensis`), Python 3 and the .NET 10 SDK. Run `sh desktop/build-setup.sh` from the project root. It produces `outputs/GlucoPulse-Setup.exe` for Windows x64, with the .NET and Windows Desktop runtimes included. The portable ZIP build described above remains framework-dependent.

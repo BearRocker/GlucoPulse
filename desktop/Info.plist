@@ -8,6 +8,8 @@
 	<string>Pulse.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>local.glucopulse.link</string>
+	<key>CFBundleDisplayName</key>
+	<string>GlucoPulse Link</string>
 	<key>CFBundleName</key>
 	<string>GlucoPulse Link</string>
 	<key>CFBundlePackageType</key>
@@ -15,7 +17,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.8.0</string>
 	<key>CFBundleVersion</key>
-	<string>11</string>
+	<string>12</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>NSAppTransportSecurity</key>

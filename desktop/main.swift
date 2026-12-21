@@ -1093,12 +1093,29 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         menus()
         setupWindow()
     }
+    func applicationShouldHandleReopen(_ sender:NSApplication, hasVisibleWindows flag:Bool)->Bool {
+        reveal()
+        return false
+    }
+    func applicationDockMenu(_ sender:NSApplication)->NSMenu? {
+        let menu=NSMenu()
+        menu.addItem(withTitle:model.tr("Open widget"),action:#selector(reveal),keyEquivalent:"").target=self
+        menu.addItem(withTitle:model.tr("Alerts & diagnostics"),action:#selector(openOptions),keyEquivalent:"").target=self
+        return menu
+    }
+    @objc func openOptions(){model.options()}
     func menus(){
         let menu = NSMenu()
         let main = NSMenu()
         let edit = NSMenu(title:model.tr("Edit"))
         menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = main
         menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = edit
+        main.addItem(withTitle:model.language=="ru" ? "О программе GlucoPulse Link":"About GlucoPulse Link",
+                     action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
+        main.addItem(.separator())
+        main.addItem(withTitle:model.tr("Open widget"),action:#selector(reveal),keyEquivalent:"0").target=self
+        main.addItem(withTitle:model.tr("Alerts & diagnostics"),action:#selector(openOptions),keyEquivalent:",").target=self
+        main.addItem(.separator())
         main.addItem(withTitle:model.tr("Quit GlucoPulse"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         for (title,action,key) in [("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")] {
             edit.addItem(withTitle:model.tr(title),action:NSSelectorFromString(action),keyEquivalent:key)

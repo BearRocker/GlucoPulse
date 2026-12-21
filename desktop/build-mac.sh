@@ -2,7 +2,7 @@ set -eu
 d=GlucoPulse.app/Contents
 mkdir -p $d/MacOS $d/Resources
 cp Info.plist $d/
-cp Pulse.icns ru.json $d/Resources/
+cp Pulse.icns ru.json ../NOTICE.txt $d/Resources/
 for arch in arm64 x86_64; do
  swiftc -module-cache-path "$PWD/cache" -target $arch-apple-macos13 -O main.swift -o "$arch"
 done
