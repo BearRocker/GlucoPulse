@@ -18,8 +18,8 @@ using System.Media;
 using System.Threading.Tasks;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows7.0")]
-[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.0.0")]
 [assembly: System.Reflection.AssemblyProduct("GlucoPulse Link")]
 public partial class Pulse : Window {
     Color mint, warn;
@@ -51,7 +51,7 @@ public partial class Pulse : Window {
         mint=(Math.Max(lum,bg)+.05)/(Math.Min(lum,bg)+.05)>=4.5?accent:white?Color.Black:Color.White;
         Resources["Ink"]=Paint(mint);
         value.Foreground=status.Foreground=Paint(value.Text=="—"&&last==""?
-            (white?Color.FromArgb(55,78,87):Color.LightGray):normal?mint:warn);
+            (white?Color.FromArgb(55,78,87):Color.LightGray):normal?mint:Tint(last));
         save.Background=accentButton.Background=Paint(accent);
         save.Foreground=accentButton.Foreground=Paint(lum>.179?Color.Black:Color.White);
     }
@@ -97,7 +97,7 @@ public partial class Pulse : Window {
 #pragma warning disable WPF0001
         quick.ThemeMode = ThemeMode;
 #pragma warning restore WPF0001
-        quick.keep.Content = T("Pin");
+        quick.keep.Content = T("Pin");RenderChart();
         quick.adjust.ToolTip = T("Opacity");
         RenderUpdates();
         UpdateTray();
@@ -152,12 +152,14 @@ public partial class Pulse : Window {
     void SetupTray(){
         var menu=new Forms.ContextMenuStrip();
         var open=menu.Items.Add("GlucoPulse",null,(s,e)=>ShowWidget());
+        var extra=menu.Items.Add("♫",null,(s,e)=>Options18());
         var taskbar=menu.Items.Add("Taskbar settings",null,(s,e)=>OpenSystemItem(()=>"ms-settings:taskbar"));
         var notices=menu.Items.Add("Licenses",null,(s,e)=>OpenSystemItem(()=>ExtractResource("NOTICE.txt")));
         menu.Items.Add(new Forms.ToolStripSeparator());
         var exit=menu.Items.Add("Exit",null,(s,e)=>Close());
         menu.Opening+=(s,e)=>{
             open.Text=ru?"Открыть GlucoPulse":"Open GlucoPulse";
+            extra.Text=T("Alerts & diagnostics");
             taskbar.Text=ru?"Параметры панели задач":"Taskbar settings";
             notices.Text=ru?"Лицензии":"Licenses";
             exit.Text=ru?"Выход":"Exit";
@@ -180,6 +182,7 @@ public partial class Pulse : Window {
     }
     void Recover(){
         if(closed || paused) return;
+        lost=true;Record("Disconnected");
         interrupted=true;
         Caption(route,"Reconnecting…");
         if(url!=null && last!="Stale reading"){
@@ -188,7 +191,9 @@ public partial class Pulse : Window {
                 Caption(age,AgeText());
                 value.Foreground=status.Foreground=Paint(warn);
                 UpdateTray();
-                if(last!="Disconnected" || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(15)){
+                if((last!="Disconnected" || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(prefs.Repeat) || snoozed=="Disconnected") &&
+                    (snoozed!="Disconnected" || DateTime.UtcNow>=until)){
+                    snoozed=null;
                     Alert("Disconnected","Reconnecting…");
                     notified=DateTime.UtcNow;
                 }
@@ -244,7 +249,7 @@ public partial class Pulse : Window {
         string title="GlucoPulse • "+visible+" "+status.Text;
         tray.Text=title.Length>63?title.Substring(0,63):title;
         string number=visible.Split(' ')[0];
-        Color fill=number=="—"?Color.FromArgb(69,69,75):normal?accent:warn;
+        Color fill=number=="—"?Color.FromArgb(69,69,75):normal?accent:Tint(last);
         string key=visible+":"+fill.ToArgb();
         if(iconKey==key)return;
         using var bitmap = TrayReading.Draw(visible, fill, Brightness(fill)>.179 ? Brushes.Black : Brushes.White);
@@ -308,6 +313,7 @@ public partial class Pulse : Window {
         SaveOptions();
     }
     void Offline(){
+        samples=Array.Empty<Reading>();notice?.Close();snoozed=null;lost=false;
         local=null;auth=null;last="";normal=false;
         Caption(login,"Tailscale");
         Caption(error,"Tailscale disconnected");
@@ -320,7 +326,7 @@ public partial class Pulse : Window {
 #pragma warning disable WPF0001
         quick.ThemeMode = ThemeMode;
 #pragma warning restore WPF0001
-        quick.keep.Content = T("Pin");
+        quick.keep.Content = T("Pin");RenderChart();
         quick.adjust.ToolTip = T("Opacity");
         RenderUpdates();
         UpdateTray();
@@ -346,6 +352,8 @@ public partial class Pulse : Window {
         quick = new QuickView(ShowWidget) {
             DataContext = new { value, status, units, age }
         };
+        SetupDisplay();
+        player.MediaFailed+=(_,_)=>SystemSounds.Exclamation.Play();
         bool bright=false;
         try{
             var saved=File.ReadAllLines(options);
@@ -404,8 +412,8 @@ public partial class Pulse : Window {
         };
         Caption(lowLabel,"Low • mmol/L"); Caption(highLabel,"High • mmol/L");
         Caption(error,"Enter the Tailscale IP from the Android app.\nYou can keep INCY connected.");
-        Caption(light,"Light theme"); light.IsChecked=bright;
-        light.Click+=(o,e)=>SaveOptions();
+        Caption(light,"Light theme"); light.IsChecked=bright;SyncTheme();
+        light.Click+=(o,e)=>{prefs.SystemTheme=false;SaveDisplay();SaveOptions();};
         Caption(accentButton,"Accent color");
         accentButton.Click+=(o,e)=>{
             using var dialog=new Forms.ColorDialog{FullOpen=true,Color=accent};
@@ -433,6 +441,7 @@ public partial class Pulse : Window {
             NetworkChange.NetworkAddressChanged-=OnNetworkChanged;
             NetworkChange.NetworkAvailabilityChanged-=OnNetworkChanged;
             SystemEvents.PowerModeChanged-=OnPowerChanged;
+            notice?.Close();player.Close();
             quick.AllowClose = true;
             quick.Close();
             tray.Dispose();currentIcon?.Dispose();timer.Stop();ageTimer.Stop();
@@ -476,6 +485,7 @@ public partial class Pulse : Window {
         catch{Caption(error,"Could not save settings");return;}
         Caption(error,local==null?"Connecting to Tailscale…":"This PC   "+local+"\nEnter this address in the Android app.");
         ageTimer.Stop();Caption(value,"—");UpdateTray();
+        if(ip!=url){samples=Array.Empty<Reading>();snoozed=null;lastReply=null;RenderChart();}
         CancelRetry();url=ip;lower=a;upper=b;
         Caption(limits,$"Thresholds   {a:F1}  –  {b:F1}   mmol/L");
         generation++;busy=false;last="";Open(false);
@@ -483,17 +493,30 @@ public partial class Pulse : Window {
         if(paused)ToggleNetwork();
         timer.Start();Poll();
     }
-    void Alert(string title,string body){
-        tray.ShowBalloonTip(9000,T(title),T(body),Forms.ToolTipIcon.Warning);SystemSounds.Exclamation.Play();
-    }
     void Display(string v,string s,string t,bool ok=false){
         normal=ok;if(v=="—")ageTimer.Stop();
-        Caption(value,v);Caption(status,s);Caption(age,t);value.Foreground=status.Foreground=Paint(ok?mint:warn);
-        UpdateTray();
-        if(!ok&&(last!=s||DateTime.UtcNow-notified>=TimeSpan.FromMinutes(15))){
-            Alert(s,v=="—"?t:v+" mmol/L • "+t);notified=DateTime.UtcNow;
+        Caption(value,v);Caption(status,s);Caption(age,t);value.Foreground=status.Foreground=Paint(ok?mint:Tint(s));
+        if(v=="—"){samples=Array.Empty<Reading>();Record(s);}
+        RenderChart();
+        string kind=ok && prefs.Trend && samples.Length>0 ? samples[0].direction switch{
+            "DoubleUp"=>"Rapid rise","DoubleDown"=>"Rapid fall",_=>s
+        }:s;
+        if(snoozed!=kind)snoozed=null;
+        if(!ok || kind!=s){
+            if(last==kind && notice!=null && noticeBody!=null)noticeBody.Text=T(v=="—"?t:v+" mmol/L • "+t);
+            if(last!=kind || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(prefs.Repeat) || snoozed!=null){
+                if(snoozed==null || DateTime.UtcNow>=until){
+                    snoozed=null;
+                    Alert(kind,v=="—"?t:v+" mmol/L • "+t);notified=DateTime.UtcNow;
+                }
+            }
+        }else{
+            notice?.Close();
+            if(lost && prefs.Restore)Alert("Connection restored","Tailscale");
         }
-        last=s;
+        if(ok || v!="—")lost=false;
+        last=kind;
+        UpdateTray();
     }
     public class Reading{public long date{get;set;}public int sgv{get;set;}public string direction{get;set;}}
     async Task WatchStartup(Process child){
@@ -573,6 +596,8 @@ public partial class Pulse : Window {
         CancelRetry();
         if(!line.StartsWith("DATA ")){
             Caption(route,"Tailscale");
+            Record(line switch{"ERR SOURCE"=>"Web service offline","ERR SOURCEHTTP"=>"Web service HTTP error",
+                "ERR DENIED"=>"Pairing denied","ERR PEER"=>"Peer unavailable","ERR BUSY"=>"Rate limit",_=>"Source error"});
             Display("—","No reading",line=="ERR DENIED"?"Check desktop pairing":line=="ERR PEER"?"Check the IP and Tailscale account":line=="ERR SENSOR"?"Invalid xDrip+ response":
                 line=="ERR SOURCE"?"xDrip+ did not respond":
                 line=="ERR SOURCEHTTP"?"xDrip+ returned an HTTP error":
@@ -584,6 +609,7 @@ public partial class Pulse : Window {
                     var r=rows[0];if(r==null||r.date<=0||r.sgv<20||r.sgv>1000)throw new FormatException();
                     measured=DateTimeOffset.FromUnixTimeMilliseconds(r.date);
                     if(IsStale())return;
+                    samples=rows;lastReply=DateTime.Now;Record("Received");
                     ageTimer.Start();
                     var n=Math.Round(r.sgv/18.0,1,MidpointRounding.AwayFromZero);
                     var i=Array.IndexOf(new[]{"DoubleDown","SingleDown","FortyFiveDown","Flat","FortyFiveUp","SingleUp","DoubleUp"},r.direction);

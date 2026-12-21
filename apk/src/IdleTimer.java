@@ -26,6 +26,10 @@ final class IdleTimer {
     }
 
     boolean expired(long now) {
-        return healthy(now) && since >= 0 && now - since >= LIMIT;
+        return expired(now,20);
+    }
+
+    boolean expired(long now,int minutes) {
+        return minutes>0 && healthy(now) && since >= 0 && now - since >= minutes*60000L;
     }
 }

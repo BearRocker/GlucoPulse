@@ -39,8 +39,7 @@
     <string name="devices">"Computers"</string>
     <string name="remove">"Remove computer?"</string>
     <string name="delete">"Remove"</string>
-    <string name="idle">"Stop after 20 min without requests"</string>
-    <string name="stopped">"Stopped after 20 min of inactivity"</string>
+    <string name="stopped">"Stopped due to inactivity"</string>
     <string name="light">"Light theme"</string>
     <string name="accent">"Accent color"</string>
     <string name="storage">"Could not update the list. Stop sharing and check storage."</string>

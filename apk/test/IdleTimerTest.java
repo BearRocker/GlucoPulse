@@ -11,6 +11,10 @@ public final class IdleTimerTest {
         assert !timer.expired(limit);
         advance(timer,0,limit);
         assert timer.expired(limit);
+        assert timer.expired(limit,15);
+        assert !timer.expired(limit,30);
+        assert !timer.expired(limit,60);
+        assert !timer.expired(limit,0);
         timer.request(limit);
         assert !timer.expired(limit);
         advance(timer,limit,2*limit-10_000);

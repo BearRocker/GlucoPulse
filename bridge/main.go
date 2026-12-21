@@ -51,7 +51,17 @@ func get(client *http.Client, url string) ([]byte, string) {
 	return requestReading(client, url, false)
 }
 func requestReading(client *http.Client, url string, local bool) ([]byte, string) {
-	res, err := client.Get(url)
+	return requestSamples(client, url, local, false)
+}
+func requestSamples(client *http.Client, url string, local, history bool) ([]byte, string) {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, "OFFLINE"
+	}
+	if history && !local {
+		req.Header.Set(historyHeader, "24")
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, "OFFLINE"
 	}
@@ -73,24 +83,23 @@ func requestReading(client *http.Client, url string, local bool) ([]byte, string
 		return nil, "SENSOR"
 	}
 	var items []reading
-	data, err := io.ReadAll(io.LimitReader(res.Body, 65537))
-	if err != nil || len(data) > 65536 || json.Unmarshal(data, &items) != nil {
+	limit := 65536
+	if history && local {
+		limit = 524288
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, int64(limit+1)))
+	if err != nil || len(data) > limit || json.Unmarshal(data, &items) != nil {
 		return nil, "SENSOR"
 	}
-	if len(items) == 0 {
-		return []byte("[]"), ""
-	}
-	if items[0].Date <= 0 || items[0].SGV < 20 || items[0].SGV > 1000 {
-		return nil, "SENSOR"
-	}
-	items[0].Direction = trend(items[0].Direction)
-	out, _ := json.Marshal(items[:1])
-	return out, ""
+	return sanitize(items, history, time.Now())
 }
 func client(dial func(context.Context, string, string) (net.Conn, error)) *http.Client {
 	return &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true, MaxResponseHeaderBytes: 16384}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 func handler(allow func(string) bool, fetch func() ([]byte, string)) http.Handler {
+	return handleSamples(allow, func(string, bool) ([]byte, string) { return fetch() })
+}
+func handleSamples(allow func(string) bool, fetch func(string, bool) ([]byte, string)) http.Handler {
 	var gate limits
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -115,7 +124,11 @@ func handler(allow func(string) bool, fetch func() ([]byte, string)) http.Handle
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
-		data, status := fetch()
+		data, status := fetch(host, r.Header.Get(historyHeader) == "24")
+		if status == "DENIED" {
+			w.WriteHeader(403)
+			return
+		}
 		if status == "SOURCEHTTP" {
 			w.WriteHeader(504)
 			return
@@ -171,6 +184,7 @@ func serve(s *tsnet.Server, dir string) error {
 	c := client(nil)
 	c.Timeout = 2500 * time.Millisecond
 	read := sourceReader(c, 400*time.Millisecond)
+	readHistory := sampleReader(c, 400*time.Millisecond, true)
 	fmt.Println("READY")
 	monitor, cancelMonitor := context.WithCancel(context.Background())
 	defer cancelMonitor()
@@ -207,9 +221,26 @@ func serve(s *tsnet.Server, dir string) error {
 		}
 		os.Exit(0)
 	}()
-	h := handler(check, func() ([]byte, string) {
-		fmt.Println("REQUEST")
-		data, status := read()
+	h := handleSamples(check, func(host string, wantsHistory bool) ([]byte, string) {
+		fmt.Println("REQUEST", host)
+		var data []byte
+		var status string
+		enabled := func() bool { _, err := os.Stat(filepath.Join(dir, "history.enabled")); return err == nil }
+		if wantsHistory && enabled() {
+			data, status = readHistory()
+			if status != "" || !enabled() {
+				data, status = read()
+			}
+		} else {
+			data, status = read()
+		}
+		if !check(host) {
+			return nil, "DENIED"
+		}
+		if alt := backup(dir, time.Now()); preferBackup(data, alt) {
+			fmt.Println("SOURCE_BACKUP")
+			return alt, ""
+		}
 		if status != "" {
 			fmt.Println("SOURCE_ERROR", status)
 		} else {
@@ -313,7 +344,7 @@ func run() error {
 			fmt.Println(tag, "ERR PEER")
 			continue
 		}
-		data, status := get(c, "http://"+ip+":"+port+path)
+		data, status := requestSamples(c, "http://"+ip+":"+port+path, false, true)
 		if status != "" {
 			fmt.Println(tag, "ERR", status)
 		} else {

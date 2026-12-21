@@ -3,21 +3,31 @@
  Width="274" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
  AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" Topmost="True"
  FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True">
- <Border CornerRadius="16" Background="{DynamicResource CanvasBrush}" Padding="16,12"
+ <Border x:Name="shell" CornerRadius="16" Background="{DynamicResource CanvasBrush}" Padding="16,12"
          BorderBrush="#80888888" BorderThickness="1">
   <StackPanel>
    <DockPanel>
     <CheckBox x:Name="keep" DockPanel.Dock="Right" VerticalContentAlignment="Center" MinHeight="32"/>
-    <TextBlock Text="GlucoPulse" VerticalAlignment="Center" FontWeight="SemiBold"/>
+    <Button x:Name="more" DockPanel.Dock="Right" Content="♫" Margin="2,0,6,0" Padding="4,0"/>
+    <Button x:Name="mode" Padding="2,0" FontWeight="SemiBold"/>
    </DockPanel>
    <DockPanel Margin="0,4">
-    <TextBlock DockPanel.Dock="Right" Text="{Binding units.Text}" VerticalAlignment="Bottom" Margin="4,0,0,8"/>
+    <StackPanel DockPanel.Dock="Right" x:Name="details" VerticalAlignment="Center">
+     <TextBlock x:Name="delta" FontWeight="Bold" HorizontalAlignment="Right"/>
+     <TextBlock Text="{Binding units.Text}"/>
+    </StackPanel>
     <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
      <TextBlock Text="{Binding value.Text}" Foreground="{Binding value.Foreground}" FontSize="42" FontWeight="SemiBold"/>
     </Viewbox>
    </DockPanel>
-   <TextBlock Text="{Binding status.Text}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+   <TextBlock x:Name="statusText" Text="{Binding status.Text}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+   <StackPanel x:Name="panel">
    <TextBlock Text="{Binding age.Text}" Opacity=".82" Margin="0,3,0,10" TextWrapping="Wrap"/>
+   <StackPanel x:Name="history" Visibility="Collapsed">
+    <UniformGrid x:Name="periods" Rows="1"/>
+    <Canvas x:Name="chart" Width="254" Height="82" Background="Transparent" Margin="0,10,0,4"/>
+    <TextBlock x:Name="hint" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8"/>
+   </StackPanel>
    <Grid Height="40">
     <Grid.ColumnDefinitions>
      <ColumnDefinition Width="*"/>
@@ -55,6 +65,7 @@
      </Path>
     </ToggleButton>
    </Grid>
+   </StackPanel>
   </StackPanel>
  </Border>
 </Window>

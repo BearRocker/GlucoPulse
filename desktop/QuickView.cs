@@ -3,11 +3,40 @@ using System.Windows;
 using Forms = System.Windows.Forms;
 
 public partial class QuickView : Window {
+    public bool Locked, Snap, Through;
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowLongW")]
+    static extern int ReadStyle(IntPtr window,int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SetWindowLongW")]
+    static extern int SetStyle(IntPtr window,int index,int style);
+    public void SetThrough(bool enabled){
+        Through=enabled;
+        var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if(handle==IntPtr.Zero)return;
+        int style=ReadStyle(handle,-20);
+        SetStyle(handle,-20,enabled && keep.IsChecked==true?style|32:style&~32);
+    }
+    string PositionKey(Forms.Screen screen)=>"Quick18."+screen.DeviceName.Replace("\\","_");
+    void SavePosition(){
+        var area=Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        var bounds=area.WorkingArea;
+        var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
+        if(Snap){
+            double l=bounds.Left/dpi.DpiScaleX,t=bounds.Top/dpi.DpiScaleY;
+            double r=bounds.Right/dpi.DpiScaleX-ActualWidth,b=bounds.Bottom/dpi.DpiScaleY-ActualHeight;
+            if(Math.Abs(Left-l)<12)Left=l;
+            if(Math.Abs(Left-r)<12)Left=r;
+            if(Math.Abs(Top-t)<12)Top=t;
+            if(Math.Abs(Top-b)<12)Top=b;
+        }
+        try{Microsoft.Win32.Registry.SetValue(@"HKEY_CURRENT_USER\Software\GlucoPulse",PositionKey(area),new Point(Left,Top).ToString(System.Globalization.CultureInfo.InvariantCulture));}catch{}
+    }
     long dismissedAt;
     public bool AllowClose { get; set; }
 
     public QuickView(Action open) {
         InitializeComponent();
+        keep.Click+=(_,_)=>SetThrough(Through);
+        SourceInitialized+=(_,_)=>SetThrough(Through);
         adjust.Checked += (_, _) => {
             expand.Visibility = Visibility.Collapsed;
             opacityPanel.Visibility = Visibility.Visible;
@@ -31,8 +60,8 @@ public partial class QuickView : Window {
             else Hide();
         };
         MouseLeftButtonDown += (_, e) => {
-            if (opacityPanel.IsMouseOver || adjust.IsMouseOver || expand.IsMouseOver || keep.IsMouseOver) return;
-            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) DragMove();
+            if (Locked || history.IsMouseOver || opacityPanel.IsMouseOver || adjust.IsMouseOver || expand.IsMouseOver || keep.IsMouseOver) return;
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) {DragMove();SavePosition();}
         };
         Closing += (_, e) => {
             if (!AllowClose) { e.Cancel = true; Hide(); }
@@ -40,6 +69,7 @@ public partial class QuickView : Window {
     }
 
     public void ToggleAtTray() {
+        if (Through && keep.IsChecked==true && IsVisible) {SetThrough(false);return;}
         if (IsVisible) {
             Hide();
             return;
@@ -57,6 +87,13 @@ public partial class QuickView : Window {
             Math.Max(left, area.Right / dpi.DpiScaleX - ActualWidth - 8));
         Top = cursor.Y < area.Top + area.Height / 2 ? top :
             Math.Max(top, area.Bottom / dpi.DpiScaleY - ActualHeight - 8);
+        try{
+            if(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\GlucoPulse",PositionKey(Forms.Screen.FromPoint(cursor)),null) is string saved){
+                var pos=Point.Parse(saved);
+                Left=Math.Clamp(pos.X,left,Math.Max(left,area.Right/dpi.DpiScaleX-ActualWidth-8));
+                Top=Math.Clamp(pos.Y,top,Math.Max(top,area.Bottom/dpi.DpiScaleY-ActualHeight-8));
+            }
+        }catch{}
         Activate();
     }
 }

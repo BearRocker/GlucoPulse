@@ -98,6 +98,13 @@ type localResult struct {
 
 // Share only in-flight work. Never substitute a previous sensor response.
 func sourceReader(c *http.Client, pause time.Duration) func() ([]byte, string) {
+	return sampleReader(c, pause, false)
+}
+func sampleReader(c *http.Client, pause time.Duration, history bool) func() ([]byte, string) {
+	endpoint := path
+	if history {
+		endpoint = historyPath
+	}
 	var group singleflight.Group
 	return func() ([]byte, string) {
 		v, _, _ := group.Do("reading", func() (any, error) {
@@ -106,8 +113,8 @@ func sourceReader(c *http.Client, pause time.Duration) func() ([]byte, string) {
 				if attempt > 0 {
 					time.Sleep(pause)
 				}
-				r.data, r.status = requestReading(c, "http://127.0.0.1:17580"+path, true)
-				if r.status == "" {
+				r.data, r.status = requestSamples(c, "http://127.0.0.1:17580"+endpoint, true, history)
+				if r.status == "" || history {
 					break
 				}
 			}

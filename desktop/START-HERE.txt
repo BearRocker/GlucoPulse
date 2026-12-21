@@ -1,4 +1,4 @@
-GlucoPulse Link 1.7.0  •  Windows 10/11 x64  •  .NET 10 Desktop Runtime x64
+GlucoPulse Link 1.8.0  •  Windows 10/11 x64  •  .NET 10 Desktop Runtime x64
 
 Русский
 1. Распакуйте весь архив в отдельную папку.

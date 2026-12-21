@@ -39,8 +39,7 @@
     <string name="devices">"Компьютеры"</string>
     <string name="remove">"Удалить компьютер?"</string>
     <string name="delete">"Удалить"</string>
-    <string name="idle">"Отключать через 20 мин без запросов"</string>
-    <string name="stopped">"Отключено после 20 мин простоя"</string>
+    <string name="stopped">"Отключено из-за простоя"</string>
     <string name="light">"Светлая тема"</string>
     <string name="accent">"Цвет акцента"</string>
     <string name="storage">"Ошибка списка. Остановите передачу и проверьте память."</string>

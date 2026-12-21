@@ -1,4 +1,8 @@
-# GlucoPulse Link 1.7.0
+# GlucoPulse Link 1.8.0 · Preview
+
+[Что нового и как проверить 1.8.0 / Testing 1.8.0](docs/1.8.0.md)
+
+**Стабильная версия / Stable version 1.7.0**
 
 [Русский](#русский) · [English](#english) · [Релиз / Release 1.7.0](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.7.0)
 

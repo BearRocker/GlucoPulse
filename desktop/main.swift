@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import Network
 import ServiceManagement
 import AppKit
@@ -42,6 +43,102 @@ func decode(_ data: Data, low: Double, high: Double, now: Date = Date()) throws 
                       value:String(format:"%.1f",x)+" "+arrow,normal:x>low && x<high)
 }
 final class Model: ObservableObject {
+    @Published var zoom=UserDefaults.standard.object(forKey:"zoom18") as? Double ?? 1 {
+        didSet{UserDefaults.standard.set(zoom,forKey:"zoom18")}
+    }
+    @Published var paper=UserDefaults.standard.object(forKey:"paper18") as? Double ?? 1 {
+        didSet{UserDefaults.standard.set(paper,forKey:"paper18")}
+    }
+    @Published var locked=UserDefaults.standard.bool(forKey:"locked18"){
+        didSet{UserDefaults.standard.set(locked,forKey:"locked18")}
+    }
+    @Published var through=false
+    @Published var follow=UserDefaults.standard.bool(forKey:"follow18"){
+        didSet{UserDefaults.standard.set(follow,forKey:"follow18");syncTheme()}
+    }
+    func syncTheme(){
+        if follow{light=NSApp.effectiveAppearance.bestMatch(from:[.aqua,.darkAqua]) == .aqua}
+    }
+    @Published var lowColor=UserDefaults.standard.object(forKey:"lowColor18") as? Int ?? 0xe75d64 {
+        didSet{UserDefaults.standard.set(lowColor,forKey:"lowColor18")}
+    }
+    @Published var highColor=UserDefaults.standard.object(forKey:"highColor18") as? Int ?? 0xdf9133 {
+        didSet{UserDefaults.standard.set(highColor,forKey:"highColor18")}
+    }
+    func color(_ rgb:Int)->Color {
+        Color(.sRGB,red:Double(rgb>>16&255)/255,green:Double(rgb>>8&255)/255,blue:Double(rgb&255)/255)
+    }
+    func binding(_ key:ReferenceWritableKeyPath<Model,Int>)->Binding<Color>{
+        Binding(get:{self.color(self[keyPath:key])},set:{value in
+            guard let c=NSColor(value).usingColorSpace(.sRGB) else{return}
+            self[keyPath:key]=Int(c.redComponent*255)<<16 | Int(c.greenComponent*255)<<8 | Int(c.blueComponent*255)
+        })
+    }
+    var readingTint:Color{
+        if result.name=="Low glucose"{return color(lowColor)}
+        if result.name=="High glucose"{return color(highColor)}
+        return result.normal ? mint:.primary
+    }
+    @Published var samples:[Reading]=[]
+    @Published var mode=UserDefaults.standard.object(forKey:"mode18") as? Int ?? 1 {
+        didSet {UserDefaults.standard.set(mode,forKey:"mode18")}
+    }
+    @Published var hours=UserDefaults.standard.object(forKey:"hours18") as? Int ?? 3 {
+        didSet {UserDefaults.standard.set(hours,forKey:"hours18")}
+    }
+    @Published var events:[(Date,String)]=[]
+    var lastReply:Date?
+    var wasDisconnected=false
+    var snooze:(String,Date)?
+    var player:NSSound?
+    var prefs:NSPanel?
+    var repeatSeconds:Double {Double(max(1,UserDefaults.standard.object(forKey:"repeat18") as? Int ?? 15))*60}
+    func log(_ event:String){
+        if events.last?.1 != event {events.append((Date(),event))}
+        events=Array(events.filter{Date().timeIntervalSince($0.0)<86400}.suffix(150))
+    }
+    func play(_ name:String){
+        let settings=UserDefaults.standard
+        let key=soundKey(name)
+        let hour=Calendar.current.component(.hour,from:Date())
+        let night=settings.bool(forKey:"night18") && (hour>=22 || hour<7)
+        let custom=settings.string(forKey:key) ?? ""
+        player=custom.isEmpty ? nil:NSSound(contentsOfFile:custom,byReference:false)
+        if player==nil {
+            let tone=["low18":"Sosumi","high18":"Glass","trend18":"Ping","online18":"Pop"][key] ?? "Basso"
+            player=NSSound(named:NSSound.Name(tone))
+        }
+        player?.stop()
+        player?.volume=night && key != "low18" && key != "high18" ? 0.25:1
+        if player?.play() != true { NSSound.beep() }
+    }
+    func options(){
+        let panel=prefs ?? NSPanel(contentRect:NSRect(x:0,y:0,width:420,height:520),styleMask:[.titled,.closable],backing:.buffered,defer:false)
+        panel.title=tr("Alerts & diagnostics")
+        panel.isReleasedWhenClosed=false
+        panel.level = .floating
+        panel.contentView=NSHostingView(rootView:Options18(model:self))
+        if prefs==nil {panel.center()}
+        prefs=panel
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
+    }
+    func accept(_ data:Data){
+        let result=(try? decode(data,low:a,high:b)) ?? ResultView(name:"Invalid data",detail:"Check xDrip+")
+        samples=(try? JSONDecoder().decode([Reading].self,from:data)) ?? []
+        lastReply=Date()
+        log("Received")
+        let restored=wasDisconnected
+        wasDisconnected=false
+        show(result)
+        if restored && result.normal && last=="In range" && UserDefaults.standard.bool(forKey:"restore18"){
+            alert("Connection restored","Tailscale")
+        }
+    }
+    var delta:String {
+        guard samples.count>=2,samples[0].date-samples[1].date<=600000 else{return ""}
+        return String(format:"%+.1f",Double(samples[0].sgv-samples[1].sgv)/18)
+    }
     let installed=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.0.0"
     @Published var available=""
     @Published var updateState=""
@@ -249,10 +346,13 @@ final class Model: ObservableObject {
         guard !paused else{return}
         route="Reconnecting…"
         offline=true
+        log("Disconnected");wasDisconnected=true
         if target != nil && result.name != "Stale reading" {
             if result.value != "—" {
                 result=ResultView(name:"Offline · last reading",detail:result.detail,value:result.value)
-                let sound=last != "Disconnected" || Date().timeIntervalSince(notified)>=900
+                let expired=snooze?.0=="Disconnected" && (snooze?.1 ?? .distantFuture)<=Date()
+                if expired{snooze=nil}
+                let sound=expired || last != "Disconnected" || Date().timeIntervalSince(notified)>=repeatSeconds
                 if sound || popup != nil {alert("Disconnected",route,sound:sound)}
                 if sound {notified=Date()}
                 last="Disconnected"
@@ -275,6 +375,7 @@ final class Model: ObservableObject {
         }
     }
     func disconnect(){
+        samples=[];snooze=nil;wasDisconnected=false
         cancelRetry();networkChange?.invalidate();route=""
         paused=true
         UserDefaults.standard.set(true,forKey:"tailscalePaused")
@@ -341,8 +442,9 @@ final class Model: ObservableObject {
         popup?.orderOut(nil);popup=nil;testVisible=false
     }
     func alert(_ name:String,_ info:String,test:Bool=false,sound:Bool=true){
+        if !test,let snooze,snooze.0==name && snooze.1>Date(){return}
         #if !UITEST
-        if sound { NSSound.beep() }
+        if sound {play(name)}
         #endif
         if test && popup != nil && !testVisible {popup?.orderFrontRegardless();return}
         alertTitle=name;alertBody=info
@@ -358,6 +460,16 @@ final class Model: ObservableObject {
             HStack{
                 Text("GlucoPulse   /   xDrip+").foregroundColor(mint)
                 Spacer()
+                if !test && name != "Connection restored" {
+                    Menu(tr("Snooze")){
+                        ForEach([5,10,15,30],id:\.self){ n in
+                            Button("\(n) "+self.tr("min")){[weak self] in
+                                self?.snooze=(name,Date().addingTimeInterval(Double(n*60)))
+                                self?.dismiss()
+                            }
+                        }
+                    }.fixedSize()
+                }
                 Button(tr("Dismiss")){[weak self] in self?.dismiss()}.buttonStyle(.bordered)
             }
             Text(tr(name)).font(.title2.bold()).frame(maxWidth:.infinity,alignment:.leading).overlay(DragArea())
@@ -379,6 +491,7 @@ final class Model: ObservableObject {
         guard let l=number(low),let h=number(high),l>0,h>l,h<100,(l*10).rounded()==l*10,(h*10).rounded()==h*10 else {
             error="Use up to one decimal place. The high threshold must be greater than the low threshold.";return
         }
+        if target != ip {samples=[];snooze=nil;lastReply=nil}
         a=l;b=h;target=ip
         limits=String(format:"Thresholds   %.1f  –  %.1f   mmol/L",l,h)
         if restoreOnly {return}
@@ -451,7 +564,7 @@ final class Model: ObservableObject {
         ageTimer?.invalidate()
         if body.hasPrefix("DATA "){
             let data=Data(body.dropFirst(5).utf8)
-            show((try? decode(data,low:a,high:b)) ?? ResultView(name:"Invalid data",detail:"Check xDrip+"))
+            accept(data)
             if result.value != "—" {
                 // Keep the age accurate without making extra requests to the phone.
                 let clock=Timer(timeInterval:15,repeats:true){[weak self] t in
@@ -469,6 +582,7 @@ final class Model: ObservableObject {
             let hints=["ERR DENIED":"Check desktop pairing","ERR PEER":"Check the IP and Tailscale account","ERR SENSOR":"Invalid xDrip+ response",
                        "ERR SOURCE":"xDrip+ did not respond","ERR SOURCEHTTP":"xDrip+ returned an HTTP error",
                        "ERR BUSY":"Request limit reached. Wait a minute."]
+            log(hints[body] ?? "Network error")
             show(ResultView(name:"No reading",detail:hints[body] ?? "Check your network and the Android app"))
         }
     }
@@ -494,16 +608,25 @@ final class Model: ObservableObject {
     func show(_ r:ResultView){
         if r.value=="—"{ageTimer?.invalidate()}
         result=r
-        if r.normal {
+        var event=r.name
+        if r.normal && UserDefaults.standard.bool(forKey:"trendAlerts18") {
+            if samples.first?.direction=="DoubleDown"{event="Rapid fall"}
+            if samples.first?.direction=="DoubleUp"{event="Rapid rise"}
+        }
+        if event != snooze?.0 {snooze=nil}
+        if r.value=="—"{log(r.name);samples=[]}
+        if r.normal && event==r.name {
             if !testVisible {dismiss()}
         } else {
-            let sound = last != r.name || Date().timeIntervalSince(notified)>=900
+            let sound = last != event || Date().timeIntervalSince(notified)>=repeatSeconds || snooze != nil
             if sound || popup != nil {
-                alert(r.name,r.value=="—" ? r.detail : r.value+" mmol/L • "+r.detail,sound:sound)
+                if let snooze,snooze.1>Date(){last=event;return}
+                snooze=nil
+                alert(event,r.value=="—" ? r.detail : r.value+" mmol/L • "+r.detail,sound:sound)
             }
             if sound {notified=Date()}
         }
-        last=r.name
+        last=event
     }
 }
 // AppKit handles dragging across displays even when the app is inactive.
@@ -541,7 +664,7 @@ struct Widget:View {
     @ObservedObject var m:Model
     var body:some View {
         let r=m.result
-        let tint=r.value=="—" ? Color.primary : r.normal ? m.mint : (m.light ? Color(red:0.65,green:0.25,blue:0):Color.orange)
+        let tint=m.readingTint
         VStack(alignment:.leading,spacing:m.editing ? 9 : 12){
             HStack{
                 Text(m.editing ? m.tr("Settings"):"xDrip+").font(.headline).overlay(DragArea())
@@ -595,6 +718,7 @@ struct Widget:View {
                         Button("↑ "+m.available+" ↗",action:m.openRelease).help(m.tr("Update available"))
                         Spacer()
                     }
+                    Button("♫"){m.options()}.help(m.tr("Alerts & diagnostics"))
                     Button(m.tr("Test")){m.alert("Test alert","Checking sound and notifications",test:true)}
                 }
             } else {
@@ -649,14 +773,159 @@ final class MiniPanel:NSPanel {
     }
 }
 
+func soundKey(_ name:String)->String {
+    switch name{
+    case "Low glucose":return "low18"
+    case "High glucose":return "high18"
+    case "Rapid fall","Rapid rise":return "trend18"
+    case "Connection restored":return "online18"
+    default:return "other18"
+    }
+}
+
+struct Options18:View {
+    @ObservedObject var model:Model
+    @AppStorage("repeat18") var interval=15
+    @AppStorage("trendAlerts18") var trends=false
+    @AppStorage("restore18") var restore=false
+    @AppStorage("night18") var night=false
+    @State var changed=0
+    @AppStorage("snap18") var snap=true
+    var report:String {
+        model.events.filter{Date().timeIntervalSince($0.0)<86400}
+            .map{$0.0.formatted(date:.omitted,time:.standard)+"  "+$0.1}.joined(separator:"\n")
+    }
+    var body:some View {
+        ScrollView{
+        VStack(alignment:.leading,spacing:10){
+            Text(model.tr("Widget")).font(.headline)
+            HStack{
+                Text(model.tr("Scale"))
+                Slider(value:$model.zoom,in:0.75...2,step:0.05)
+                Text("\(Int((model.zoom*100).rounded()))%")
+            }
+            HStack{
+                Text(model.tr("Background"))
+                Slider(value:$model.paper,in:0.1...1,step:0.05)
+                Text(model.tr("Text"))
+                Slider(value:$model.opacity,in:30...100,step:5)
+            }
+            Toggle(model.tr("Lock position"),isOn:$model.locked)
+            Toggle(model.tr("Snap to edges"),isOn:$snap)
+            Toggle(model.tr("Click through when pinned"),isOn:$model.through)
+            Text(model.tr("Use tray to unlock")).font(.caption)
+            Toggle(model.tr("System theme"),isOn:$model.follow)
+            HStack{
+                ColorPicker(model.tr("Low"),selection:model.binding(\.lowColor),supportsOpacity:false)
+                ColorPicker(model.tr("Normal"),selection:$model.accent,supportsOpacity:false)
+                ColorPicker(model.tr("High"),selection:model.binding(\.highColor),supportsOpacity:false)
+            }
+            Divider()
+            Picker(model.tr("Repeat (min)"),selection:$interval){
+                ForEach([5,10,15,30,60],id:\.self){ Text(String($0)) }
+            }.pickerStyle(.segmented)
+            Toggle(model.tr("Rapid rise / fall (↑↑ ↓↓)"),isOn:$trends)
+            Toggle(model.tr("Connection restored"),isOn:$restore)
+            Toggle(model.tr("22–07 · quieter except low/high"),isOn:$night)
+            Divider()
+            ForEach(["Low glucose","High glucose","Rapid rise","Connection restored","Other alerts"],id:\.self){ name in
+                let key=soundKey(name)
+                HStack{
+                    Text(model.tr(name=="Rapid rise" ? "Rapid rise / fall (↑↑ ↓↓)":name))
+                    Spacer()
+                    Button("♫"){model.play(name)}
+                    Button("WAV…"){
+                        let dialog=NSOpenPanel()
+                        dialog.allowedContentTypes=[.wav]
+                        if dialog.runModal() == .OK,let url=dialog.url{
+                            UserDefaults.standard.set(url.path,forKey:key);changed+=1
+                        }
+                    }
+                    Button("↺"){UserDefaults.standard.removeObject(forKey:key);changed+=1}
+                        .disabled(UserDefaults.standard.string(forKey:key)==nil)
+                }.id(key+String(changed))
+            }
+            Divider()
+            Text(model.tr("Diagnostics")).font(.headline)
+            Text(model.tr(model.route)+" · "+model.tr(model.result.name))
+            if let date=model.lastReply{Text(model.tr("Last response")+" · "+date.formatted())}
+            ScrollView{Text(report).font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)}
+            HStack{
+                Button(model.tr("Refresh")){model.poll()}
+                Button(model.tr("Export log")){
+                    let save=NSSavePanel()
+                    save.nameFieldStringValue="GlucoPulse.txt"
+                    if save.runModal() == .OK,let url=save.url{
+                        do{try report.write(to:url,atomically:true,encoding:.utf8)}
+                        catch{NSAlert(error:error).runModal()}
+                    }
+                }
+            }
+        }.padding(18)
+        }.frame(width:420,height:520)
+         .environment(\.colorScheme,model.light ? .light:.dark)
+    }
+}
+
+struct History18:View {
+    @ObservedObject var model:Model
+    @State var hover:CGFloat?
+    var body:some View {
+        let span=Double(model.hours)*3600
+        let now=Date().timeIntervalSince1970
+        let rows=model.samples.filter{let t=Double($0.date)/1000;return t>=now-span && t<=now}
+        let top=max(model.b+1,Double(rows.map{$0.sgv}.max() ?? 0)/18+1)
+        VStack(spacing:5){
+            Picker("",selection:$model.hours){
+                ForEach([1,3,6,12,24],id:\.self){Text("\($0)"+model.tr("h"))}
+            }.labelsHidden().pickerStyle(.segmented)
+            if rows.count<2{
+                Text(model.tr("Enable history on Android or wait for readings")).font(.caption).frame(height:100)
+            }else{
+                Canvas {ctx,size in
+                    let y:(Double)->Double={size.height*(1-$0/top)}
+                    let band=CGRect(x:0,y:y(model.b),width:size.width,height:y(model.a)-y(model.b))
+                    ctx.fill(Path(band),with:.color(model.mint.opacity(0.13)))
+                    var prev:CGPoint?
+                    var stamp:Int64=0
+                    for row in rows{
+                        let point=CGPoint(x:size.width*(1+(Double(row.date)/1000-now)/span),y:y(Double(row.sgv)/18))
+                        if let prev,stamp-row.date<=600000{
+                            var line=Path();line.move(to:prev);line.addLine(to:point)
+                            ctx.stroke(line,with:.color(model.mint),lineWidth:1.75)
+                        }
+                        let dot=CGRect(x:point.x-1.6,y:point.y-1.6,width:3.2,height:3.2)
+                        ctx.fill(Path(ellipseIn:dot),with:.color(band.contains(point) ? model.mint:.orange))
+                        prev=point;stamp=row.date
+                    }
+                }.frame(width:248,height:80).onContinuousHover{phase in
+                    switch phase{case .active(let point):hover=point.x;case .ended:hover=nil}
+                }
+                if let hover,let sample=nearest(rows,now-span*(1-hover/248)){
+                    Text(Date(timeIntervalSince1970:Double(sample.date)/1000).formatted(date:.omitted,time:.shortened)+" · "+String(format:"%.1f",Double(sample.sgv)/18)+" "+model.tr("mmol/L")).font(.caption)
+                }else{HStack{Text("−\(model.hours)"+model.tr("h"));Spacer();Text(model.tr("Now"))}.font(.caption)}
+            }
+        }
+    }
+    func nearest(_ rows:[Reading],_ t:Double)->Reading? {
+        rows.min{abs(Double($0.date)/1000-t)<abs(Double($1.date)/1000-t)}
+    }
+}
+
 struct MiniReading:View {
     @ObservedObject var model:Model
     let open:()->Void
+    @State var baseHeight:CGFloat=180
     var body:some View {
         let reading=model.result
         VStack(alignment:.leading,spacing:7) {
             HStack {
-                Text("GlucoPulse").font(.headline)
+                Menu {
+                    Picker(model.tr("View"),selection:$model.mode){
+                        ForEach(0..<3,id:\.self){i in Text(model.tr(["Minimal","Compact","Chart"][i]))}
+                    }
+                    Button(model.tr("Alerts & diagnostics")){model.options()}
+                } label:{Text(model.mode==0 ? "•••":"GlucoPulse").font(.headline)}.fixedSize()
                 Spacer()
                 if !model.available.isEmpty {
                     Button("↑ "+model.available,action:model.openRelease).help(model.tr("Update available"))
@@ -667,12 +936,21 @@ struct MiniReading:View {
                 Text(reading.value).font(.system(size:40,weight:.semibold,design:.rounded))
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
-                Text(model.tr("mmol/L")).font(.caption)
-            }.foregroundColor(reading.normal ? model.mint:.primary).overlay(DragArea())
+                if model.mode>0 {
+                    VStack(alignment:.trailing){
+                        Text(model.delta).bold()
+                        Text(model.tr("mmol/L")).font(.caption)
+                    }
+                }
+            }.foregroundColor(model.readingTint).overlay(DragArea().allowsHitTesting(!model.locked))
+            if model.mode>0 || reading.value=="—" || reading.name=="Offline · last reading" {
             Text(model.tr(reading.name)).bold()
             if !reading.detail.isEmpty {
                 Text(model.tr(reading.detail)).font(.callout).foregroundColor(.secondary).lineLimit(2)
             }
+            }
+            if model.mode==2 {History18(model:model)}
+            if model.mode>0 {
             HStack(spacing:8) {
                 if model.miniAdjusting {
                     VStack(spacing:2) {
@@ -694,7 +972,15 @@ struct MiniReading:View {
                 }.help(model.tr(model.miniAdjusting ? "Back":"Opacity"))
                  .accessibilityLabel(model.tr(model.miniAdjusting ? "Back":"Opacity"))
             }.frame(height:40)
-        }.padding(16).frame(width:280).background(model.bg,in:RoundedRectangle(cornerRadius:15))
+            }
+        }.padding(16).frame(width:model.mode==0 ? 190:280).fixedSize()
+            .background(model.bg.opacity(model.paper),in:RoundedRectangle(cornerRadius:15))
+            .background(GeometryReader { proxy in
+                Color.clear.onAppear{baseHeight=proxy.size.height}
+                    .onChange(of:proxy.size.height){baseHeight=$0}
+            })
+            .scaleEffect(model.zoom)
+            .frame(width:(model.mode==0 ? 190:280)*model.zoom,height:baseHeight*model.zoom)
             .environment(\.colorScheme,model.light ? .light:.dark)
     }
 }
@@ -712,13 +998,37 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     }
     @objc func toggleMini(){
         model.miniAdjusting=false
+        if mini.ignoresMouseEvents{model.through=false;mini.ignoresMouseEvents=false;return}
         if mini.isVisible {mini.orderOut(nil);return}
         guard let button=item.button,let bar=button.window,let screen=bar.screen else{reveal();return}
         let bounds=screen.visibleFrame
         let anchor=bar.convertToScreen(button.convert(button.bounds,to:nil))
-        let left=min(max(bounds.minX+6,anchor.midX-140),bounds.maxX-286)
+        let w=mini.frame.width
+        let left=min(max(bounds.minX+6,anchor.midX-w/2),bounds.maxX-w-6)
         mini.setFrameTopLeftPoint(NSPoint(x:left,y:bounds.maxY-6))
+        if let position=UserDefaults.standard.string(forKey:positionKey(screen)){
+            var rect=mini.frame
+            rect.origin=NSPointFromString(position)
+            mini.setFrame(mini.constrainFrameRect(rect,to:screen),display:true)
+        }
         mini.makeKeyAndOrderFront(nil)
+    }
+    func positionKey(_ screen:NSScreen)->String{
+        "mini18."+String(describing:screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] ?? screen.localizedName)
+    }
+    func windowDidMove(_ notification:Notification){
+        guard let panel=notification.object as? MiniPanel,let screen=panel.screen,
+              NSEvent.pressedMouseButtons != 0, !model.locked else{return}
+        let bounds=screen.visibleFrame
+        var f=panel.frame
+        if UserDefaults.standard.object(forKey:"snap18") as? Bool ?? true {
+            if abs(f.minX-bounds.minX)<12{f.origin.x=bounds.minX}
+            if abs(f.maxX-bounds.maxX)<12{f.origin.x=bounds.maxX-f.width}
+            if abs(f.minY-bounds.minY)<12{f.origin.y=bounds.minY}
+            if abs(f.maxY-bounds.maxY)<12{f.origin.y=bounds.maxY-f.height}
+            if panel.frame != f{panel.setFrame(f,display:true)}
+        }
+        UserDefaults.standard.set(NSStringFromPoint(f.origin),forKey:positionKey(screen))
     }
     @objc func reveal(){
         mini.orderOut(nil)
@@ -740,8 +1050,24 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         mini.delegate=self
         mini.model=model
         let content=NSHostingView(rootView:MiniReading(model:model){[weak self] in self?.reveal()})
+        model.$locked.sink{[weak self] locked in self?.mini.isMovable = !locked}.store(in:&observers)
+        model.$through.combineLatest(model.$miniPinned).sink{[weak self] through,pinned in
+            self?.mini.ignoresMouseEvents=through && pinned
+        }.store(in:&observers)
+        NSApp.publisher(for:\.effectiveAppearance).receive(on:DispatchQueue.main).sink{[weak self] _ in
+            self?.model.syncTheme()
+        }.store(in:&observers)
         mini.contentView=content
         mini.setContentSize(content.fittingSize)
+        model.$mode.combineLatest(model.$result,model.$samples,model.$zoom).receive(on:DispatchQueue.main).sink{[weak self,weak content] _ in
+            guard let self,let content else{return}
+            content.layoutSubtreeIfNeeded()
+            let old=self.mini.frame
+            self.mini.setContentSize(content.fittingSize)
+            var rect=self.mini.frame
+            rect.origin.y=old.maxY-rect.height
+            self.mini.setFrame(self.mini.constrainFrameRect(rect,to:self.mini.screen),display:true)
+        }.store(in:&observers)
         model.$opacity.combineLatest(model.$editing).receive(on:DispatchQueue.main).sink{[weak self] opacity,editing in
             self?.mini.alphaValue=opacity/100
             self?.win.alphaValue=editing ? 1:opacity/100
@@ -894,7 +1220,36 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
                     self.model.show(ResultView(name:"In range",detail:"Sample reading",value:"6.2 →",normal:true))
                     precondition(self.model.popup==nil)
                     print("PASS: layout, level, persistence, dismissal, state change and recovery")
-                    exit(0)
+                    let stamp=Int64(Date().timeIntervalSince1970*1000)
+                    let data=Data("[{\"sgv\":108,\"date\":\(stamp),\"direction\":\"DoubleUp\"},{\"sgv\":99,\"date\":\(stamp-300000)}]".utf8)
+                    let originalMode=self.model.mode
+                    let defaults=UserDefaults.standard
+                    let previous=defaults.bool(forKey:"trendAlerts18")
+                    defaults.set(true,forKey:"trendAlerts18")
+                    self.model.accept(data)
+                    precondition(self.model.samples.count==2 && self.model.delta=="+0.5")
+                    precondition(self.model.last=="Rapid rise")
+                    self.model.dismiss()
+                    self.model.snooze=("Rapid rise",Date().addingTimeInterval(300))
+                    self.model.accept(data)
+                    precondition(self.model.popup==nil)
+                    self.model.show(ResultView(name:"Low glucose",detail:"Sample reading",value:"3.5 →"))
+                    precondition(self.model.popup != nil)
+                    self.model.dismiss()
+                    defaults.set(previous,forKey:"trendAlerts18")
+                    self.model.mode=2
+                    self.model.miniPinned=true
+                    if !self.mini.isVisible{self.toggleMini()}
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.6){
+                        precondition(self.mini.frame.height>270)
+                        self.model.mode=0
+                        DispatchQueue.main.asyncAfter(deadline:.now()+0.6){
+                            precondition(self.mini.frame.width<260)
+                            self.model.mode=originalMode
+                            print("PASS: history, delta, trend, snooze isolation, chart and minimal panels")
+                            exit(0)
+                        }
+                    }
                 }
             }
         }

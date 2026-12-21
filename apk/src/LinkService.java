@@ -29,6 +29,19 @@ public final class LinkService extends Service {
     private int attempts;
     private long boundNetwork, failedNetwork, unhealthySince;
     static long lastRequest;
+    static final java.util.Map<String,Long> requests=new java.util.HashMap<>();
+    static boolean usingBackup;
+    private BackupSource backup;
+    private void event(Diagnostics.Event e){Diagnostics.log(this,e);}
+    private final Runnable warnSource=()->{
+        if(sourceError!=0 && running){
+            String warning=Language.localized(this).getString(sourceError);
+            this.nm.notify(18,new Notification.Builder(this,"source")
+                .setContentTitle("GlucoPulse · xDrip+").setContentText(warning)
+                .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE))
+                .setSmallIcon(R.drawable.status).setAutoCancel(true).build());
+        }
+    };
     static int sourceError;
     static boolean recovering, physical;
     private boolean preferPhysical() {
@@ -45,6 +58,7 @@ public final class LinkService extends Service {
     };
     private void networkChanged() {
         if (!running) return;
+        event(Diagnostics.Event.NETWORK_CHANGE);
         failedNetwork = 0;
         clock.suspend();
         recovering = true;
@@ -64,7 +78,8 @@ public final class LinkService extends Service {
                     launch();
                 }
             }
-            if(prefs.getBoolean("autoStop",true) && (networks.ready() || boundNetwork!=0) && clock.expired(now)){
+            if(prefs.getBoolean("autoStop",true) && (networks.ready() || boundNetwork!=0) && clock.expired(now,prefs.getInt("idleMinutes",20))){
+                event(Diagnostics.Event.IDLE);
                 prefs.edit().putBoolean("enabled",false).putBoolean("idle",true).apply();
                 stopSelf();
             }else idle.postDelayed(this,5000);
@@ -89,6 +104,7 @@ public final class LinkService extends Service {
         NotificationChannel channel=new NotificationChannel(CHANNEL,Language.localized(this).getString(R.string.channel),NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         nm.createNotificationChannel(channel);
+        nm.createNotificationChannel(new NotificationChannel("source","xDrip+",NotificationManager.IMPORTANCE_DEFAULT));
     }
     private Notification note(){
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
@@ -114,6 +130,7 @@ public final class LinkService extends Service {
             return START_STICKY;
         }
         if(REFRESH.equals(action)&&running){
+            if(!prefs.getBoolean("backup",false))backup.clear();
             if (boundNetwork != selectedNetwork()) networkChanged();
             refreshSelection();updateChannel();nm.notify(17,note());return START_STICKY;
         }
@@ -121,6 +138,9 @@ public final class LinkService extends Service {
         if(!running){
             text=R.string.connecting;
             startForeground(17,note());running=true;
+            backup=new BackupSource(this);
+            event(Diagnostics.Event.START);
+            ShareTile.refresh(this);
             networks=new LinkNetworks(getSystemService(ConnectivityManager.class),idle,this::networkChanged);
             networks.start();
             idle.postDelayed(timeout,5000);
@@ -148,7 +168,7 @@ public final class LinkService extends Service {
         boundNetwork=handle;
         physical=handle!=0;
         ui.removeCallbacksAndMessages(null);
-        waiting=false;login="";phone="";sourceError=0;
+        waiting=false;login="";phone="";sourceError=0;usingBackup=false;idle.removeCallbacks(warnSource);nm.cancel(18);
         state(R.string.connecting);
         java.lang.Process old=child;if(old!=null)old.destroy();
 
@@ -185,6 +205,7 @@ public final class LinkService extends Service {
             clock.suspend();
             recovering=true;
             if(boundNetwork!=0)failedNetwork=boundNetwork;
+            event(Diagnostics.Event.RETRY);
             state(broken?R.string.failed:R.string.retry);
             long delay=DELAYS[attempts];
             attempts=Math.min(attempts+1,DELAYS.length-1);
@@ -192,16 +213,25 @@ public final class LinkService extends Service {
         });
     }
     private void handle(String msg){
-        if(msg.startsWith("SOURCE_ERROR ") || msg.equals("SOURCE_OK")){
+        if(msg.startsWith("SOURCE_ERROR ") || msg.equals("SOURCE_OK") || msg.equals("SOURCE_BACKUP")){
             int next;
             switch(msg){
                 case "SOURCE_ERROR SOURCE": next=R.string.no_service;break;
                 case "SOURCE_ERROR SOURCEHTTP": next=R.string.http_error;break;
                 case "SOURCE_ERROR SENSOR": next=R.string.sensor_error;break;
+                case "SOURCE_BACKUP":
                 case "SOURCE_OK": next=0;break;
                 default:return;
             }
-            if(next!=sourceError){sourceError=next;state(text);}
+            boolean fallback=msg.equals("SOURCE_BACKUP");
+            if(next!=sourceError || usingBackup!=fallback){
+                if(next!=0 && sourceError==0)idle.postDelayed(warnSource,120000);
+                if(next==0){idle.removeCallbacks(warnSource);nm.cancel(18);}
+                usingBackup=fallback;
+                sourceError=next;
+                event(fallback?Diagnostics.Event.BACKUP:next==0?Diagnostics.Event.SOURCE_OK:Diagnostics.Event.SOURCE_ERROR);
+                state(text);
+            }
         }else if(msg.startsWith("LOGIN ") && LoginUrl.valid(msg.substring(6))){
             login=msg.substring(6);state(R.string.sign_in);
         }else if(msg.startsWith("IP ")&&IP.matcher(msg.substring(3)).matches()){
@@ -213,15 +243,18 @@ public final class LinkService extends Service {
             boundNetwork=0;
             physical=false;
         }else if(msg.equals("ONLINE")){
+            if(recovering)event(Diagnostics.Event.ONLINE);
             attempts=0;
             unhealthySince=0;
             recovering=false;
             if(networks.ready() || boundNetwork!=0)clock.online(SystemClock.elapsedRealtime());
             else recovering=true;
         }else if(msg.equals("RECOVERING")){
+            if(!recovering)event(Diagnostics.Event.OFFLINE);
             recovering=true;
             clock.suspend();
-        }else if(msg.equals("REQUEST")){
+        }else if(msg.startsWith("REQUEST ") && IP.matcher(msg.substring(8)).matches()){
+            requests.put(msg.substring(8),System.currentTimeMillis());
             lastRequest=SystemClock.elapsedRealtime();
             clock.request(lastRequest);
             recovering=false;
@@ -240,7 +273,12 @@ public final class LinkService extends Service {
         }
     }
     @Override public void onDestroy(){
-        generation++;running=false;waiting=false;
+        if(backup!=null)backup.close();
+        nm.cancel(18);
+        usingBackup=false;
+        event(Diagnostics.Event.STOP);
+        generation++;running=false;
+        ShareTile.refresh(this);waiting=false;
         if(networks!=null)networks.close();
         idle.removeCallbacksAndMessages(null);
         lastRequest=0;sourceError=0;recovering=false;physical=false;

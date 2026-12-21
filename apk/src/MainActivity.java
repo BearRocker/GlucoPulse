@@ -87,16 +87,34 @@ public final class MainActivity extends Activity {
     private void change(String key,Boolean enabled){
         try{
             JSONObject list=Devices.load(this);
-            if(enabled==null)list.remove(key);
+            if(enabled==null){list.remove(key);LinkService.requests.remove(key);}
             else list.getJSONObject(key).put("enabled",enabled);
             Devices.save(this,list);
             if(LinkService.running)command(LinkService.REFRESH,null);
         }catch(Exception e){toast(getString(R.string.storage));}
         drawDevices();
     }
+    private final java.util.Map<String,TextView> seen=new java.util.HashMap<>();
+    private boolean ru(){return Language.current(this).equals("ru");}
+    private String tr(String en,String russian){return ru()?russian:en;}
+    private void rename(String key,String old){
+        EditText name=new EditText(this);
+        name.setSingleLine(true);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
+        name.setText(old);
+        new AlertDialog.Builder(this).setTitle(key).setView(name).setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok,(d,w)->{
+                try{
+                    JSONObject list=Devices.load(this);
+                    list.getJSONObject(key).put("name",name.getText().toString().trim());
+                    Devices.save(this,list);
+                    drawDevices();
+                }catch(Exception e){toast(getString(R.string.storage));}
+            }).show();
+    }
     private void drawDevices(){
         revision=Devices.revision;
-        computers.removeAllViews();
+        computers.removeAllViews();seen.clear();
         try{
             JSONObject list=Devices.load(this);
             saved=list.length()>0;
@@ -105,12 +123,19 @@ public final class MainActivity extends Activity {
                 String key=it.next();
                 LinearLayout row=add(computers,new LinearLayout(this),4,-1);
                 CheckBox box=new CheckBox(this);
-                box.setText(key);box.setTextSize(16);box.setTextColor(WHITE);
+                String name=list.getJSONObject(key).optString("name","");
+                box.setText(name.isEmpty()?key:name);box.setMaxLines(2);box.setTextSize(16);box.setTextColor(WHITE);
                 box.setTypeface(Typeface.MONOSPACE);
                 box.setButtonTintList(android.content.res.ColorStateList.valueOf(MINT));
                 box.setChecked(list.getJSONObject(key).getBoolean("enabled"));
                 box.setOnClickListener(v->change(key,box.isChecked()));
                 row.addView(box,new LinearLayout.LayoutParams(0,dp(48),1));
+                Button edit=button(row,"✎",false,v->rename(key,name));
+                edit.setContentDescription(tr("Rename","Переименовать"));
+                edit.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));
+                TextView activity=label(computers,"",13,SOFT,false,0);
+                activity.setTag(box);
+                seen.put(key,activity);
                 Button remove=button(row,"×",false,v->new AlertDialog.Builder(this)
                     .setTitle(R.string.remove).setMessage(key).setNegativeButton(R.string.cancel,null)
                     .setPositiveButton(R.string.delete,(d,w)->change(key,null)).show());
@@ -211,12 +236,15 @@ public final class MainActivity extends Activity {
                 command(null,null);
             }
         });
-        Switch idle=add(net,new Switch(this),8,-1);
-        idle.setMinHeight(dp(48));idle.setText(R.string.idle);idle.setTextColor(WHITE);
-        idle.setChecked(prefs.getBoolean("autoStop",true));
-        idle.setOnCheckedChangeListener((v,checked)->{
-            prefs.edit().putBoolean("autoStop",checked).apply();
-            if(LinkService.running)command("timer",null);
+        Button timeout=button(net,idleLabel(),false,v->{
+            int[] minutes={15,20,30,60,0};
+            String[] labels={"15","20","30","60",tr("Never","Никогда")};
+            new AlertDialog.Builder(this).setTitle(tr("Idle time (minutes)","Простой (минуты)"))
+                .setItems(labels,(d,index)->{
+                    prefs.edit().putBoolean("autoStop",minutes[index]!=0).putInt("idleMinutes",minutes[index]).apply();
+                    ((Button)v).setText(idleLabel());
+                    if(LinkService.running)command("timer",null);
+                }).show();
         });
         Switch prefer=add(net,new Switch(this),4,-1);
         prefer.setMinHeight(dp(48));prefer.setText(R.string.physical);prefer.setTextColor(WHITE);
@@ -240,6 +268,29 @@ public final class MainActivity extends Activity {
         label(source,getString(R.string.source),17,WHITE,true,0);
         sensor=label(source,"",14,SOFT,false,6);
         button(source,getString(R.string.check),false,v->testSensor());
+        Switch history=add(source,new Switch(this),8,-1);
+        history.setText(tr("Share up to 24 h with selected PCs","История за 24 ч для выбранных ПК"));
+        history.setTextColor(WHITE);history.setMinHeight(dp(48));
+        File flag=new File(getFilesDir(),"glucopulse-phone/history.enabled");
+        history.setChecked(flag.exists());
+        history.setOnCheckedChangeListener((v,on)->{
+            try{
+                if(on){flag.getParentFile().mkdirs();flag.createNewFile();}
+                else flag.delete();
+            }catch(IOException ignored){}
+            if(flag.exists()!=on){history.setChecked(!on);toast(getString(R.string.storage));}
+        });
+        Switch backup=add(source,new Switch(this),8,-1);
+        backup.setText(tr("Backup via xDrip+ Content Provider","Резерв через Content Provider xDrip+"));
+        backup.setTextColor(WHITE);backup.setMinHeight(dp(48));
+        backup.setChecked(prefs.getBoolean("backup",false));
+        backup.setOnCheckedChangeListener((v,on)->{
+            prefs.edit().putBoolean("backup",on).apply();
+            if(LinkService.running)command(LinkService.REFRESH,null);
+        });
+        label(source,tr("Optional. Requires Content Provider in xDrip+. This may allow other apps to read data. Keep write access off.",
+            "Необязательно. Нужен Content Provider в xDrip+. Другие приложения тоже могут получить доступ к данным. Не включайте запись."),13,SOFT,false,6);
+        button(source,tr("Diagnostics","Диагностика"),false,v->diagnostics());
         help=label(source,getString(R.string.instructions),14,SOFT,false,8);
         help.setVisibility(View.GONE);
         LinearLayout appearance=card();
@@ -271,6 +322,38 @@ public final class MainActivity extends Activity {
         label(root,getString(R.string.background),13,SOFT,false,10);
         if(getSharedPreferences("link",0).getBoolean("enabled",false)&&!LinkService.running)command(null,null);
     }
+    private String idleLabel(){
+        return tr("Auto-stop · ","Автоотключение · ")+(prefs.getBoolean("autoStop",true)?
+            prefs.getInt("idleMinutes",20)+tr(" min"," мин"):tr("Never","Никогда"));
+    }
+    private void diagnostics(){
+        android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities caps=cm.getNetworkCapabilities(cm.getActiveNetwork());
+        boolean online=caps!=null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        boolean restricted=Build.VERSION.SDK_INT>=28 && getSystemService(ActivityManager.class).isBackgroundRestricted();
+        String backup=!prefs.getBoolean("backup",false)?tr("Off","Выкл."):BackupSource.available?
+            tr("Available","Доступен"):tr("No fresh data","Нет свежих данных");
+        String report=Diagnostics.report(this);
+        String msg=tr("Internet","Интернет")+" · "+(online?"✓":"—")+"\n"+
+            tr("Background restrictions","Ограничения фона")+" · "+(restricted?tr("Yes","Есть"):tr("No","Нет"))+
+            "\nTailscale · "+getString(LinkService.text)+"\n"+(LinkService.running?route.getText():"")+"\nxDrip+ · "+sensor.getText()+
+            "\n"+tr("Backup","Резерв")+" · "+backup+(LinkService.usingBackup?tr(" (in use)"," (используется)"):"")+
+            "\n\n"+tr("Events · 24 h","События · 24 ч")+"\n"+report;
+        new AlertDialog.Builder(this).setTitle(tr("Diagnostics","Диагностика")).setMessage(msg)
+            .setPositiveButton(android.R.string.ok,null)
+            .setNeutralButton(tr("Export log","Экспорт журнала"),(d,w)->startActivityForResult(
+                new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE)
+                    .putExtra(Intent.EXTRA_TITLE,"GlucoPulse.txt"),18))
+            .setNegativeButton(R.string.check,(d,w)->testSensor()).show();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==18 && result==RESULT_OK && data!=null && data.getData()!=null){
+            try(OutputStream out=getContentResolver().openOutputStream(data.getData())){
+                out.write(Diagnostics.report(this).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }catch(Exception e){toast(getString(R.string.storage));}
+        }
+    }
     private void toast(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
     private void submit(){
         String s=ip.getText().toString().trim();
@@ -285,6 +368,7 @@ public final class MainActivity extends Activity {
         try{if(on)startForegroundService(i);else stopService(i);}
         catch(RuntimeException e){toast(getString(R.string.blocked));}
     }
+    private int retrySeconds=5;
     private final Runnable recheck=this::testSensor;
     private boolean visible;
     private String probe() throws IOException,JSONException {
@@ -334,7 +418,10 @@ public final class MainActivity extends Activity {
                 boolean online=fresh||result.equals(getString(R.string.empty))||result.equals(getString(R.string.stale));
                 help.setVisibility(online?View.GONE:View.VISIBLE);
                 sensor.setText(result);sensor.setTextColor(fresh?MINT:ORANGE);
-                if(!fresh)ui.postDelayed(recheck,30000);
+                if(!fresh){
+                    ui.postDelayed(recheck,retrySeconds*1000L);
+                    retrySeconds=Math.min(60,retrySeconds*2);
+                }else retrySeconds=5;
             });
         },"xDrip check").start();
     }
@@ -356,6 +443,16 @@ public final class MainActivity extends Activity {
             if(LinkService.text==R.string.enabled)ip.setText("");
             drawDevices();
         }
+        for(String key:seen.keySet()){
+            Long stamp=LinkService.requests.get(key);
+            String age=stamp==null?tr("No requests","Запросов нет"):getString(R.string.request_age,Math.max(0L,(System.currentTimeMillis()-stamp)/1000));
+            TextView activity=seen.get(key);
+            boolean selected=((CheckBox)activity.getTag()).isChecked();
+            boolean recent=stamp!=null && System.currentTimeMillis()>=stamp && System.currentTimeMillis()-stamp<360000;
+            String state=!selected?tr("Disabled","Отключён"):!LinkService.running?tr("Sharing off","Передача выключена"):
+                recent?tr("Recent activity","Есть запросы"):tr("Waiting","Ожидание");
+            activity.setText(key+" · "+state+"\n"+age);
+        }
         boolean on=LinkService.running,ready=LinkService.text==R.string.enabled,wait=LinkService.waiting;
         String current=LinkService.text+"|"+LinkService.phone+"|"+revision+"|"+on+"|"+wait+"|"+LinkService.login.isEmpty();
         ui.postDelayed(this,800);
@@ -370,6 +467,7 @@ public final class MainActivity extends Activity {
             }
             if(LinkService.sourceError!=0)
                 network+="\n"+getString(R.string.last_source,getString(LinkService.sourceError));
+            if(LinkService.usingBackup)network+="\n"+tr("Backup active","Работает резерв");
             route.setText(network);
         }
         if(current.equals(previous))return;
