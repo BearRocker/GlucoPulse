@@ -8,7 +8,7 @@ SetCompressorDictSize 32
 !include "x64.nsh"
 !include "WinVer.nsh"
 !define APP "GlucoPulse Link"
-!define VER "1.8.0"
+!define VER "1.9.0"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\GlucoPulseLink"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define HOME "$LOCALAPPDATA\Programs\GlucoPulse Link"
@@ -18,7 +18,7 @@ Name "${APP}"
 OutFile "${OUTPUT}"
 InstallDir "${HOME}"
 InstallDirRegKey HKCU "${UNKEY}" "InstallLocation"
-VIProductVersion "1.8.0.0"
+VIProductVersion "1.9.0.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP} Setup"
 VIAddVersionKey "FileVersion" "${VER}"
@@ -112,16 +112,16 @@ Section
   File /oname=GlucoPulse.new "${STAGE}/app/GlucoPulse.exe"
   IfErrors failed
   IfFileExists "$INSTDIR\GlucoPulse.new" 0 failed
+  ClearErrors
+  File "${STAGE}/DOTNET-NOTICES.txt"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  IfErrors failed
   replace:
     ClearErrors
     StrCpy $1 "$INSTDIR\GlucoPulse.new"
     StrCpy $2 "$INSTDIR\GlucoPulse.exe"
     System::Call 'kernel32::MoveFileExW(w r1, w r2, i 9) i.r0'
     StrCmp $0 0 busy
-    ClearErrors
-    File "${STAGE}/DOTNET-NOTICES.txt"
-    WriteUninstaller "$INSTDIR\Uninstall.exe"
-    IfErrors failed
     CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\GlucoPulse.exe"
     CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\GlucoPulse.exe"
     ReadRegStr $0 HKCU "${RUNKEY}" "${APP}"

@@ -33,15 +33,32 @@ public final class LinkService extends Service {
     static boolean usingBackup;
     private BackupSource backup;
     private void event(Diagnostics.Event e){Diagnostics.log(this,e);}
-    private final Runnable warnSource=()->{
+    static long snoozeUntil;
+    private final Runnable warnSource=this::warn;
+    private void warn(){
+        SharedPreferences p=getSharedPreferences("link",0);
+        if(!p.getBoolean("sourceAlerts",true))return;
+        if(snoozeUntil>SystemClock.elapsedRealtime()){
+            idle.postDelayed(warnSource,snoozeUntil-SystemClock.elapsedRealtime());return;
+        }
         if(sourceError!=0 && running){
             String warning=Language.localized(this).getString(sourceError);
-            this.nm.notify(18,new Notification.Builder(this,"source")
+            java.util.Calendar clock=java.util.Calendar.getInstance();
+            int day=clock.get(java.util.Calendar.DAY_OF_WEEK);
+            String key=day==1||day==7?"weekend":"weekday";
+            int minute=clock.get(java.util.Calendar.HOUR_OF_DAY)*60+clock.get(java.util.Calendar.MINUTE);
+            int start=p.getInt(key+"From",1320),end=p.getInt(key+"To",420);
+            boolean quiet=p.getBoolean(key,false) && (start<=end?minute>=start&&minute<end:minute>=start||minute<end);
+            PendingIntent pause=PendingIntent.getService(this,19,new Intent(this,LinkService.class).setAction("pauseAlert"),PendingIntent.FLAG_IMMUTABLE);
+            event(Diagnostics.Event.WARNING);
+            this.nm.notify(18,new Notification.Builder(this,quiet?"quiet":"source")
+                .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,Language.current(this).equals("ru")?"Отложить на 15 мин":"Snooze 15 min",pause).build())
                 .setContentTitle("GlucoPulse · xDrip+").setContentText(warning)
                 .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE))
                 .setSmallIcon(R.drawable.status).setAutoCancel(true).build());
+            idle.postDelayed(warnSource,p.getInt("sourceRepeat",15)*60000L);
         }
-    };
+    }
     static int sourceError;
     static boolean recovering, physical;
     private boolean preferPhysical() {
@@ -70,6 +87,7 @@ public final class LinkService extends Service {
             SharedPreferences prefs=getSharedPreferences("link",0);
             long now=SystemClock.elapsedRealtime();
             Updates.check(LinkService.this,false);
+            PhoneInfo.refresh(LinkService.this);
             if (!clock.healthy(now)) {
                 recovering = true;
                 if (unhealthySince == 0) unhealthySince = now;
@@ -104,6 +122,8 @@ public final class LinkService extends Service {
         NotificationChannel channel=new NotificationChannel(CHANNEL,Language.localized(this).getString(R.string.channel),NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         nm.createNotificationChannel(channel);
+        NotificationChannel quiet=new NotificationChannel("quiet","xDrip+ · "+(Language.current(this).equals("ru")?"Тихо":"Quiet"),NotificationManager.IMPORTANCE_LOW);
+        quiet.setSound(null,null);nm.createNotificationChannel(quiet);
         nm.createNotificationChannel(new NotificationChannel("source","xDrip+",NotificationManager.IMPORTANCE_DEFAULT));
     }
     private Notification note(){
@@ -125,12 +145,20 @@ public final class LinkService extends Service {
             prefs.edit().putBoolean("enabled",false).apply();
             stopSelf();return START_NOT_STICKY;
         }
+        if(("pauseAlert".equals(action)||"resumeAlert".equals(action)) && running){
+            snoozeUntil="pauseAlert".equals(action)?SystemClock.elapsedRealtime()+900000:0;
+            nm.cancel(18);idle.removeCallbacks(warnSource);
+            if(sourceError!=0)warn();
+            return START_STICKY;
+        }
         if("timer".equals(action) && running){
             clock.suspend();
             return START_STICKY;
         }
         if(REFRESH.equals(action)&&running){
             if(!prefs.getBoolean("backup",false))backup.clear();
+            if(!prefs.getBoolean("sourceAlerts",true)){nm.cancel(18);idle.removeCallbacks(warnSource);}
+            else if(sourceError!=0){idle.removeCallbacks(warnSource);idle.postDelayed(warnSource,120000);}
             if (boundNetwork != selectedNetwork()) networkChanged();
             refreshSelection();updateChannel();nm.notify(17,note());return START_STICKY;
         }
@@ -139,6 +167,7 @@ public final class LinkService extends Service {
             text=R.string.connecting;
             startForeground(17,note());running=true;
             backup=new BackupSource(this);
+            PhoneInfo.refresh(this);
             event(Diagnostics.Event.START);
             ShareTile.refresh(this);
             networks=new LinkNetworks(getSystemService(ConnectivityManager.class),idle,this::networkChanged);
@@ -148,12 +177,14 @@ public final class LinkService extends Service {
         }
         if(PAIR.equals(action)&&waiting){
             final String address=intent.getStringExtra("address");
-            if(address!=null&&IP.matcher(address).matches()){
+            String code=intent.getStringExtra("code");
+            final String suffix=code!=null && code.matches("[A-Z2-7]{26}")?" "+code:"";
+            if(address!=null && IP.matcher(address).matches() && (code==null || !suffix.isEmpty())){
                 waiting=false;state(R.string.checking);
                 java.lang.Process p=child;
                 if(p!=null)try{
                     OutputStream out=p.getOutputStream();
-                    out.write(("PAIR "+address+"\n").getBytes(StandardCharsets.US_ASCII));out.flush();
+                    out.write(("PAIR "+address+suffix+"\n").getBytes(StandardCharsets.US_ASCII));out.flush();
                 }catch(IOException e){p.destroy();}
             }
         }
@@ -226,7 +257,7 @@ public final class LinkService extends Service {
             boolean fallback=msg.equals("SOURCE_BACKUP");
             if(next!=sourceError || usingBackup!=fallback){
                 if(next!=0 && sourceError==0)idle.postDelayed(warnSource,120000);
-                if(next==0){idle.removeCallbacks(warnSource);nm.cancel(18);}
+                if(next==0){snoozeUntil=0;idle.removeCallbacks(warnSource);nm.cancel(18);}
                 usingBackup=fallback;
                 sourceError=next;
                 event(fallback?Diagnostics.Event.BACKUP:next==0?Diagnostics.Event.SOURCE_OK:Diagnostics.Event.SOURCE_ERROR);
@@ -263,7 +294,10 @@ public final class LinkService extends Service {
             try{
                 String[] parts=msg.split(" ");
                 org.json.JSONObject list=Devices.load(this);
-                list.put(parts[1],Devices.entry(parts[2]));
+                org.json.JSONObject entry=Devices.entry(parts[2]);
+                org.json.JSONObject old=list.optJSONObject(parts[1]);
+                if(old!=null && parts[2].equals(old.optString("id")))entry.put("name",old.optString("name"));
+                list.put(parts[1],entry);
                 Devices.save(this,list);
                 state(R.string.enabled);
             }catch(Exception e){state(R.string.storage);}
@@ -281,7 +315,7 @@ public final class LinkService extends Service {
         ShareTile.refresh(this);waiting=false;
         if(networks!=null)networks.close();
         idle.removeCallbacksAndMessages(null);
-        lastRequest=0;sourceError=0;recovering=false;physical=false;
+        lastRequest=0;snoozeUntil=0;sourceError=0;recovering=false;physical=false;
         text=R.string.off;login="";phone="";
         ui.removeCallbacksAndMessages(null);
         java.lang.Process p=child;if(p!=null)p.destroy();

@@ -5,7 +5,7 @@ import java.util.*;
 
 final class Diagnostics {
     // All callers pass fixed event codes. Never log peer, user or sensor data.
-    enum Event { START, STOP, IDLE, NETWORK_CHANGE, OFFLINE, ONLINE, SOURCE_ERROR, BACKUP, SOURCE_OK, RETRY }
+    enum Event { WARNING, START, STOP, IDLE, NETWORK_CHANGE, OFFLINE, ONLINE, SOURCE_ERROR, BACKUP, SOURCE_OK, RETRY }
     static void log(Context c, Event event){
         SharedPreferences p=c.getSharedPreferences("link",0);
         String entries=recent(c);
@@ -28,7 +28,7 @@ final class Diagnostics {
         return text.toString();
     }
     static String report(Context c){
-        StringBuilder text=new StringBuilder("GlucoPulse 1.8.0 · Android "+android.os.Build.VERSION.SDK_INT+"\n");
+        StringBuilder text=new StringBuilder("GlucoPulse 1.9.0 · Android "+android.os.Build.VERSION.SDK_INT+"\n");
         for(String line:recent(c).split("\n")){
             if(line.isEmpty())continue;
             String[] parts=line.split(" ");

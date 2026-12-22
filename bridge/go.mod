@@ -2,11 +2,12 @@ module glucopulse
 
 go 1.27.5
 
-require golang.org/x/net v0.62.0
-
-require golang.org/x/sync v0.25.0
-
-require tailscale.com v1.106.5
+require (
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
+	golang.org/x/net v0.62.0
+	golang.org/x/sync v0.25.0
+	tailscale.com v1.106.5
+)
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect

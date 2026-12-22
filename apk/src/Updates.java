@@ -1,7 +1,9 @@
 package local.glucopulse.link;
 
 import android.app.*;
+import android.widget.Toast;
 import android.content.*;
+import android.content.pm.*;
 import android.net.Uri;
 import android.os.*;
 import java.io.*;
@@ -11,12 +13,74 @@ import java.util.concurrent.TimeUnit;
 // no Tailscale session, no sensor input and no selected network override.
 final class Updates {
     private static final String CHANNEL="updates";
-    private static final int NOTICE=18;
+    private static final int NOTICE=19;
     private static long next;
     static String available="";
     static int status;
     static boolean checking;
 
+    static volatile int progress=-1;
+
+    static void install(Activity activity){
+        if(progress>=0 || available.isEmpty())return;
+        if(!activity.getPackageManager().canRequestPackageInstalls()){
+            Intent permission=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:"+activity.getPackageName()));
+            try{activity.startActivity(permission);}catch(ActivityNotFoundException e){activity.startActivity(releases());}
+            return;
+        }
+        Context c=activity.getApplicationContext();
+        String version=available;
+        progress=0;
+        new Thread(()->{
+            File folder=new File(c.getCacheDir(),"updates");
+            File apk=new File(folder,"GlucoPulse-Link.apk");
+            java.lang.Process child=null;
+            PackageInstaller installer=c.getPackageManager().getPackageInstaller();
+            int id=-1;
+            try{
+                folder.mkdirs();
+                File exe=new File(c.getApplicationInfo().nativeLibraryDir,"libpulse.so");
+                ProcessBuilder builder=new ProcessBuilder(exe.getAbsolutePath(),"--download",installed(c),version);
+                builder.directory(folder);
+                builder.redirectError(ProcessBuilder.Redirect.to(new File("/dev/null")));
+                child=builder.start();
+                boolean ready=false;
+                try(BufferedReader lines=new BufferedReader(new InputStreamReader(child.getInputStream(),"UTF-8"))){
+                    String line;
+                    while((line=lines.readLine())!=null){
+                        if(line.matches("[0-9]{1,3}"))progress=Integer.parseInt(line);
+                        if(line.equals("READY"))ready=true;
+                    }
+                }
+                if(child.waitFor()!=0 || !ready)throw new IOException();
+                PackageInfo pkg=c.getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(),0);
+                if(pkg==null || !c.getPackageName().equals(pkg.packageName) || !version.equals(pkg.versionName))throw new IOException();
+                PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(c.getPackageName());
+                id=installer.createSession(params);
+                try(PackageInstaller.Session session=installer.openSession(id)){
+                    try(InputStream input=new FileInputStream(apk);OutputStream out=session.openWrite("base.apk",0,apk.length())){
+                        byte[] buf=new byte[65536];
+                        int n;
+                        while((n=input.read(buf))!=-1)out.write(buf,0,n);
+                        session.fsync(out);
+                    }
+                    int mutable=Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0;
+                    PendingIntent result=PendingIntent.getBroadcast(c,id,new Intent(c,InstallResult.class),mutable|PendingIntent.FLAG_UPDATE_CURRENT);
+                    session.commit(result.getIntentSender());
+                    id=-1;
+                }
+            }catch(Exception e){
+                new Handler(Looper.getMainLooper()).post(()->Toast.makeText(c,Language.current(c).equals("ru")?
+                    "Загрузка или проверка обновления не удалась":"Download or verification failed",1).show());
+            }finally{
+                if(child!=null && child.isAlive())child.destroyForcibly();
+                if(id>=0)try{installer.abandonSession(id);}catch(RuntimeException ignored){}
+                apk.delete();progress=-1;
+            }
+        },"Verified update").start();
+    }
     static Intent releases(){
         return new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/BearRocker/GlucoPulse/releases/latest"));
     }
@@ -71,7 +135,7 @@ final class Updates {
         if(!nm.areNotificationsEnabled())return;
         try{
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,lang.getString(R.string.updates),NotificationManager.IMPORTANCE_LOW));
-            PendingIntent action=PendingIntent.getActivity(c,NOTICE,releases(),PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent action=PendingIntent.getActivity(c,NOTICE,new Intent(c,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
             nm.notify(NOTICE,new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.status)
                 .setContentTitle("GlucoPulse Link · "+available).setContentText(lang.getString(R.string.new_release))
                 .setAutoCancel(true).setContentIntent(action).build());

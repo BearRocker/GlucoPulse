@@ -1,4 +1,22 @@
-# GlucoPulse Link 1.8.0
+# GlucoPulse Link 1.9.0 · Preview
+
+**Тестовая версия.** Ссылки на скачивание и основная инструкция ниже относятся к стабильной 1.8.0. Для проверки новых функций установите сборки 1.9.0 на оба устройства.
+
+1. Войдите в одну сеть Tailscale на обоих устройствах через GlucoPulse. На Android начните настройку или добавление компьютера. Дождитесь поля для адреса. На компьютере откройте QR-код в настройках. На телефоне нажмите «Сканировать QR-код компьютера», разрешите камеру и подтвердите адрес. Сохраните подставленный адрес телефона на компьютере. Код одноразовый, действует две минуты. Можно по-прежнему ввести адрес вручную.
+2. Для прямой передачи в одной сети включите на телефоне «Разрешить защищённый Wi-Fi» и оставьте приоритет Wi-Fi на компьютере. По умолчанию телефон не открывает локальный порт. Компьютер получает параметры через Tailscale, затем пробует TLS 1.3 по локальной сети. Если прямой путь недоступен, приложение возвращается к Tailscale. Он нужен при запуске и для обновления доступа примерно каждые 29 минут. VPN и гостевые сети могут блокировать связь. Не открывайте порты на роутере.
+3. Проверьте путь передачи, время ответа, последнюю связь и источник данных в приложении на компьютере. Передача заряда и даты окончания сенсора включается отдельно на телефоне. Дату укажите вручную.
+4. Задайте часы тишины отдельно для будней и выходных. На компьютере доступны повторы по типам, нарастание звука для некритичных событий, журнал и отмена паузы. На Android эти напоминания касаются сбоев источника. Громкостью управляет система, за предупреждения о сахаре на телефоне отвечает xDrip+.
+5. Если доступна более новая версия, подтвердите загрузку. Перед установкой GlucoPulse проверит подпись списка файлов и контрольную сумму. Если проверка не прошла, установка не начнётся.
+
+**Preview build.** Downloads and the main guide below cover stable 1.8.0. Install 1.9.0 on both devices to try these features.
+
+1. Sign in to the same Tailscale network in both apps. Start setup or add a computer on Android. Wait for the address field. Open the QR code in desktop settings, tap **Scan computer QR code** on Android, allow camera access and confirm the address. Save the detected phone address on the computer. Each code works once for two minutes. Manual entry remains available.
+2. On the same network, enable **Allow encrypted Wi-Fi** on Android and keep Wi-Fi preferred on the computer. Local access is off by default. The computer obtains access through Tailscale, tries local TLS 1.3 and falls back to Tailscale if needed. Tailscale is required at startup and for renewal about every 29 minutes. VPNs and guest networks may block traffic. Do not forward router ports.
+3. Check the route, response time, last contact and data source on the computer. Optionally share battery status and a manually entered sensor end date from the phone.
+4. Set separate weekday and weekend quiet hours. Desktop alerts support per-type repeats, rising volume for noncritical events, history and snooze cancellation. Android reminders cover source failures. Android controls volume and xDrip+ handles glucose alerts on the phone.
+5. Confirm the download when a newer build is available. Installation requires a valid manifest signature and a matching installer checksum.
+
+## 1.8.0
 
 [Новые функции и настройка / New features and setup](docs/1.8.0.md)
 

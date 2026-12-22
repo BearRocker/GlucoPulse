@@ -23,12 +23,19 @@ public partial class Pulse {
         public bool Trend {get;set;}
         public bool Restore {get;set;}
         public bool Night {get;set;}
+        public bool AutoWifi {get;set;}=true;
+        public bool Fade {get;set;}
+        public bool Weekends {get;set;}
+        public int WeekendStart {get;set;}=1320;
+        public int WeekendEnd {get;set;}=420;
+        public Dictionary<string,int> Intervals {get;set;}=new();
         public int QuietStart {get;set;}=22*60;
         public int QuietEnd {get;set;}=7*60;
         public bool QuietAt(DateTime local){
             int minute=local.Hour*60+local.Minute;
-            return Night && (QuietStart<=QuietEnd ? minute>=QuietStart && minute<QuietEnd
-                                                  : minute>=QuietStart || minute<QuietEnd);
+            bool weekend=Weekends && (local.DayOfWeek==DayOfWeek.Saturday || local.DayOfWeek==DayOfWeek.Sunday);
+            int start=weekend?WeekendStart:QuietStart,end=weekend?WeekendEnd:QuietEnd;
+            return Night && (start<=end ? minute>=start && minute<end : minute>=start || minute<end);
         }
         public Dictionary<string,string> Sounds {get;set;}=new();
     }
@@ -44,6 +51,11 @@ public partial class Pulse {
     readonly MediaPlayer player=new();
     readonly List<(DateTime time,string code)> events=new();
 
+    readonly List<string> alertHistory=new();
+    readonly System.Windows.Threading.DispatcherTimer fade=new(){Interval=TimeSpan.FromMilliseconds(100)};
+    double goal;
+    int RepeatFor(string name)=>prefs.Intervals.TryGetValue(Category(name),out var n) &&
+        n is 5 or 10 or 15 or 30 or 60?n:prefs.Repeat;
     void Record(string code){
         events.RemoveAll(e=>e.time<DateTime.Now.AddDays(-1));
         if(events.Count==0 || events.Last().code!=code)events.Add((DateTime.Now,code));
@@ -80,12 +92,17 @@ public partial class Pulse {
             if(saved!=null && saved.Mode is >=0 and <=2 && saved.Hours is 1 or 3 or 6 or 12 or 24 &&
                saved.Repeat is 5 or 10 or 15 or 30 or 60 && saved.Sounds!=null)prefs=saved;
         }catch{}
+        prefs.Intervals??=new();
         if(prefs.QuietStart is <0 or >=1440)prefs.QuietStart=22*60;
         if(prefs.QuietEnd is <0 or >=1440)prefs.QuietEnd=7*60;
         prefs.Zoom=Math.Clamp(prefs.Zoom,.75,2);
         prefs.Paper=Math.Clamp(prefs.Paper,.1,1);
         SystemEvents.UserPreferenceChanged+=ThemeChanged;
         Closed+=(_,_)=>SystemEvents.UserPreferenceChanged-=ThemeChanged;
+        fade.Tick+=(_,_)=>{
+            player.Volume=Math.Min(goal,player.Volume+goal*.075);
+            if(player.Volume>=goal)fade.Stop();
+        };
         quick.mode.Click+=(_,_)=>{prefs.Mode=(prefs.Mode+1)%3;SaveDisplay();RenderChart();};
         quick.more.Click+=(_,_)=>Options18();
         quick.SizeChanged+=(_,e)=>{
@@ -175,7 +192,12 @@ public partial class Pulse {
         try{
             if(!File.Exists(file)){System.Media.SystemSounds.Exclamation.Play();return;}
             player.Open(new Uri(file));
-            player.Volume=prefs.QuietAt(DateTime.Now) && key!="Low glucose" && key!="High glucose"?.25:1;
+            fade.Stop();
+            goal=prefs.QuietAt(DateTime.Now) && key!="Low glucose" && key!="High glucose"?.25:1;
+            player.Volume=goal;
+            if(prefs.Fade && key!="Low glucose" && key!="High glucose"){
+                player.Volume=goal*.25;fade.Start();
+            }
             player.Play();
         }catch{System.Media.SystemSounds.Exclamation.Play();}
     }
@@ -230,6 +252,11 @@ public partial class Pulse {
         stack.Children.Add(repeat);
         Option("Rapid rise / fall (↑↑ ↓↓)",prefs.Trend,b=>prefs.Trend=b);
         Option("Connection restored",prefs.Restore,b=>prefs.Restore=b);
+        Option("Fade in non-critical sounds",prefs.Fade,b=>prefs.Fade=b);
+        var resume=ActionButton("Resume alerts",()=>{snoozed=null;notified=DateTime.MinValue;Poll();});
+        stack.Children.Add(resume);
+        var history=new TextBlock{TextWrapping=TextWrapping.Wrap};
+        stack.Children.Add(new Expander{Header=T("Alert history"),Content=history});
         var quiet=new StackPanel();
         Option("Quiet hours",prefs.Night,b=>{
             prefs.Night=b;
@@ -269,6 +296,15 @@ public partial class Pulse {
         }
         TimeField("From",prefs.QuietStart,n=>prefs.QuietStart=n);
         TimeField("Until",prefs.QuietEnd,n=>prefs.QuietEnd=n);
+        times=new WrapPanel{Visibility=prefs.Weekends?Visibility.Visible:Visibility.Collapsed};
+        var weekendSwitch=new CheckBox{Content=T("Separate weekend hours"),IsChecked=prefs.Weekends,Margin=new Thickness(0,6,0,6)};
+        weekendSwitch.Click+=(_,_)=>{
+            prefs.Weekends=weekendSwitch.IsChecked==true;
+            times.Visibility=prefs.Weekends?Visibility.Visible:Visibility.Collapsed;SaveDisplay();
+        };
+        quiet.Children.Add(weekendSwitch);quiet.Children.Add(times);
+        TimeField("From",prefs.WeekendStart,n=>prefs.WeekendStart=n);
+        TimeField("Until",prefs.WeekendEnd,n=>prefs.WeekendEnd=n);
         Explain();
         Heading("Alert sounds");
         foreach(var key in new[]{"Low glucose","High glucose","Rapid rise / fall (↑↑ ↓↓)","Connection restored","Other alerts"}){
@@ -282,7 +318,15 @@ public partial class Pulse {
                 }
             }));
             Right(ActionButton("♫",()=>Play(key)));
-            row.Children.Add(new TextBlock{Text=T(key),VerticalAlignment=VerticalAlignment.Center});
+            var intervals=new ComboBox{ItemsSource=new[]{T("Default"),"5","10","15","30","60"},
+                SelectedIndex=Math.Max(0,Array.IndexOf(new[]{0,5,10,15,30,60},prefs.Intervals.GetValueOrDefault(key))),
+                ToolTip=T("Repeat (min)"),Width=105};
+            intervals.SelectionChanged+=(_,_)=>{
+                if(intervals.SelectedIndex<0)return;
+                prefs.Intervals[key]=new[]{0,5,10,15,30,60}[intervals.SelectedIndex];SaveDisplay();
+            };
+            DockPanel.SetDock(intervals,Dock.Right);row.Children.Add(intervals);
+            row.Children.Add(new TextBlock{Text=T(key),TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});
             stack.Children.Add(row);
         }
         Heading("Diagnostics");
@@ -291,7 +335,10 @@ public partial class Pulse {
         var report=new TextBox{Height=90,IsReadOnly=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         stack.Children.Add(report);
         void Update(){
-            state.Text=route.Text+" · "+status.Text+"\n"+T("Last response")+" · "+(lastReply?.ToString()??"—");
+            history.Text=alertHistory.Count==0?"—":string.Join(Environment.NewLine,alertHistory.AsEnumerable().Reverse());
+            resume.Visibility=snoozed!=null && until>DateTime.UtcNow?Visibility.Visible:Visibility.Collapsed;
+            resume.Content=T("Resume alerts")+" · "+T(snoozed??"")+" "+(until-DateTime.UtcNow).ToString(@"mm\:ss");
+            state.Text=deviceInfo.Text+"\n"+route.Text+" · "+status.Text+"\n"+T("Last response")+" · "+(lastReply?.ToString()??"—");
             report.Text=string.Join(Environment.NewLine,events.Where(e=>e.time>DateTime.Now.AddDays(-1)).Select(e=>e.time.ToString("HH:mm:ss")+" "+e.code));
         }
         Update();
@@ -307,6 +354,10 @@ public partial class Pulse {
     void Alert(string title,string body){
         if(title==snoozed && DateTime.UtcNow<until)return;
         if(title=="Test alert" && notice!=null){notice.Activate();return;}
+        if(title!="Test alert"){
+            alertHistory.Add(DateTime.Now.ToString("g")+" · "+T(title));
+            if(alertHistory.Count>50)alertHistory.RemoveAt(0);
+        }
         Play(Category(title));
         notice?.Close();
         var stack=new StackPanel{Margin=new Thickness(16)};

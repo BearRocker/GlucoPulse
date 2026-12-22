@@ -1,4 +1,4 @@
-// GlucoPulse Link. No host network listener. The only local HTTP request is
+// GlucoPulse Link. Optional authenticated Wi-Fi listener. The only local HTTP request is
 // the fixed, read-only request to xDrip+ on Android loopback.
 package main
 
@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -100,6 +101,9 @@ func handler(allow func(string) bool, fetch func() ([]byte, string)) http.Handle
 	return handleSamples(allow, func(string, bool) ([]byte, string) { return fetch() })
 }
 func handleSamples(allow func(string) bool, fetch func(string, bool) ([]byte, string)) http.Handler {
+	return handleWithInfo(allow, fetch, nil)
+}
+func handleWithInfo(allow func(string) bool, fetch func(string, bool) ([]byte, string), local *wifiHost) http.Handler {
 	var gate limits
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -128,6 +132,29 @@ func handleSamples(allow func(string) bool, fetch func(string, bool) ([]byte, st
 		if status == "DENIED" {
 			w.WriteHeader(403)
 			return
+		}
+		if local != nil && r.Header.Get("X-GP-Client") == "19" {
+			if r.TLS == nil {
+				local.offer(host, w.Header())
+			}
+			info := state(local.dir)
+			if !info.Details {
+				info.Battery = -1
+				info.Charging = false
+				info.Expiry = 0
+			}
+			source := "WEB"
+			if status == "BACKUP" {
+				source = "BACKUP"
+			} else if status != "" {
+				source = "ERROR"
+			} else if string(data) == "[]" {
+				source = "EMPTY"
+			}
+			w.Header().Set("X-GP-State", fmt.Sprintf("%d %t %d %s %t", info.Battery, info.Charging, info.Expiry, source, info.Backup))
+		}
+		if status == "BACKUP" {
+			status = ""
 		}
 		if status == "SOURCEHTTP" {
 			w.WriteHeader(504)
@@ -211,8 +238,9 @@ func serve(s *tsnet.Server, dir string) error {
 		sc := bufio.NewScanner(os.Stdin)
 		for sc.Scan() {
 			ip, ok := strings.CutPrefix(sc.Text(), "PAIR ")
+			ip, code, qr := strings.Cut(ip, " ")
 			if ok && validIP(ip) {
-				if id := identity(ip); id != "" {
+				if id := identity(ip); id != "" && (!qr || confirmQR(s, ip, code)) {
 					fmt.Println("VERIFIED", ip, id)
 					continue
 				}
@@ -221,7 +249,8 @@ func serve(s *tsnet.Server, dir string) error {
 		}
 		os.Exit(0)
 	}()
-	h := handleSamples(check, func(host string, wantsHistory bool) ([]byte, string) {
+	local := &wifiHost{dir: dir, identity: identity}
+	h := handleWithInfo(check, func(host string, wantsHistory bool) ([]byte, string) {
 		fmt.Println("REQUEST", host)
 		var data []byte
 		var status string
@@ -239,7 +268,7 @@ func serve(s *tsnet.Server, dir string) error {
 		}
 		if alt := backup(dir, time.Now()); preferBackup(data, alt) {
 			fmt.Println("SOURCE_BACKUP")
-			return alt, ""
+			return alt, "BACKUP"
 		}
 		if status != "" {
 			fmt.Println("SOURCE_ERROR", status)
@@ -247,12 +276,21 @@ func serve(s *tsnet.Server, dir string) error {
 			fmt.Println("SOURCE_OK")
 		}
 		return data, status
-	})
+	}, local)
+	go local.serve(monitor, h)
 	server := http.Server{Handler: h, ReadTimeout: 5 * time.Second, WriteTimeout: 16 * time.Second, MaxHeaderBytes: 4096}
 	server.SetKeepAlivesEnabled(false)
 	return server.Serve(netutil.LimitListener(l, 32))
 }
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--download" {
+		if !downloadUpdate(os.Args[1:]) {
+			fmt.Println("ERROR")
+			os.Exit(1)
+		}
+		fmt.Println("READY")
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--check-update" {
 		updateCommand(os.Args[1:])
 		return
@@ -324,8 +362,29 @@ func run() error {
 		return serve(s, dir)
 	}
 	c := client(s.Dial)
+	var link session
+	var qr pairing
+	listening := false
+	validInfo := regexp.MustCompile("^(?:-1|[0-9]{1,3}) (true|false) [0-9]{1,15} (WEB|BACKUP|ERROR|EMPTY) (true|false)$")
 	for command := range commands {
+		if command == "QR" {
+			if !listening {
+				listening = qr.listen(s, func(ip string) string {
+					ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+					defer cancel()
+					st, _ := lc.Status(ctx)
+					return peer(st, ip)
+				})
+			}
+			if listening {
+				qr.issue(addr.String())
+			} else {
+				fmt.Println("QRERR")
+			}
+			continue
+		}
 		tag, ip, ok := strings.Cut(command, " ")
+		ip, mode, _ := strings.Cut(ip, " ")
 		if !ok {
 			continue
 		}
@@ -344,11 +403,21 @@ func run() error {
 			fmt.Println(tag, "ERR PEER")
 			continue
 		}
-		data, status := requestSamples(c, "http://"+ip+":"+port+path, false, true)
+		start := time.Now()
+		data, status, wifi, info := link.fetch(c, ip, peer(st, ip), mode == "AUTO")
+		if validInfo.MatchString(info) {
+			fmt.Println("INFO", tag, time.Since(start).Milliseconds(), info)
+		} else {
+			fmt.Println("INFO", tag, time.Since(start).Milliseconds(), "-1 false 0 UNKNOWN false")
+		}
 		if status != "" {
 			fmt.Println(tag, "ERR", status)
 		} else {
 			fmt.Println(tag, "DATA", string(data))
+			if wifi {
+				fmt.Println("ROUTE", tag, "WIFI")
+				continue
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			current, err := lc.Status(ctx)
 			cancel()

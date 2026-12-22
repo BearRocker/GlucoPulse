@@ -21,6 +21,7 @@ public final class MainActivity extends Activity {
     private EditText ip;
     private Button start,login,pair,checkUpdates,release;
     private TextView updateStatus;
+    private Button resumeAlert;
     private String previousUpdate="";
     private LinearLayout computers;
     private int secondary=0xff35353a,ink,accent;
@@ -264,6 +265,34 @@ public final class MainActivity extends Activity {
         ip.setOnEditorActionListener((v,a,event)->{if(a==EditorInfo.IME_ACTION_DONE){submit();return true;}return false;});
         add(devices,ip,10,52);
         pair=button(devices,getString(R.string.pair),true,v->submit());
+        button(devices,tr("Scan computer QR code","Сканировать QR-код компьютера"),false,v->{
+            if(!LinkService.waiting){toast(tr("Start sharing and sign in first","Сначала включите передачу и войдите в Tailscale"));return;}
+            if(checkSelfPermission(android.Manifest.permission.CAMERA)!=0)
+                requestPermissions(new String[]{android.Manifest.permission.CAMERA},19);
+            else scan();
+        });
+        LinearLayout direct=card();
+        label(direct,tr("Local connection","Локальное подключение"),17,WHITE,true,0);
+        preference(direct,"wifi19",tr("Allow encrypted Wi-Fi","Разрешить защищённый Wi-Fi"));
+        label(direct,tr("First connect through Tailscale. Selected computers can switch to Wi-Fi automatically.",
+            "Первое подключение через Tailscale. Выбранные компьютеры смогут автоматически перейти на Wi-Fi."),13,SOFT,false,4);
+        preference(direct,"details19",tr("Share battery and sensor date","Передавать заряд и дату сенсора"));
+        TextView expiry=label(direct,expiryLabel(),14,SOFT,false,6);
+        button(direct,tr("Set sensor end time","Указать окончание работы сенсора"),false,v->{
+            java.util.Calendar cal=java.util.Calendar.getInstance();
+            new DatePickerDialog(this,(d,y,m,day)->{
+                cal.set(y,m,day);
+                new TimePickerDialog(this,(t,h,min)->{
+                    cal.set(java.util.Calendar.HOUR_OF_DAY,h);cal.set(java.util.Calendar.MINUTE,min);
+                    cal.set(java.util.Calendar.SECOND,0);
+                    prefs.edit().putLong("expiry19",cal.getTimeInMillis()).apply();
+                    expiry.setText(expiryLabel());PhoneInfo.refresh(this);
+                },cal.get(java.util.Calendar.HOUR_OF_DAY),cal.get(java.util.Calendar.MINUTE),true).show();
+            },cal.get(java.util.Calendar.YEAR),cal.get(java.util.Calendar.MONTH),cal.get(java.util.Calendar.DAY_OF_MONTH)).show();
+        });
+        button(direct,tr("Clear date","Убрать дату"),false,v->{
+            prefs.edit().remove("expiry19").apply();expiry.setText(expiryLabel());PhoneInfo.refresh(this);
+        });
         LinearLayout source=card();
         label(source,getString(R.string.source),17,WHITE,true,0);
         sensor=label(source,"",14,SOFT,false,6);
@@ -293,6 +322,33 @@ public final class MainActivity extends Activity {
         button(source,tr("Diagnostics","Диагностика"),false,v->diagnostics());
         help=label(source,getString(R.string.instructions),14,SOFT,false,8);
         help.setVisibility(View.GONE);
+        LinearLayout alerts=card();
+        label(alerts,tr("xDrip+ service alerts","Уведомления о сбоях xDrip+"),17,WHITE,true,0);
+        preference(alerts,"sourceAlerts",tr("Remind me about outages","Напоминать о сбоях"));
+        button(alerts,tr("Repeat (minutes)","Повтор (минуты)"),false,v->{
+            String[] values={"5","10","15","30","60"};
+            new AlertDialog.Builder(this).setSingleChoiceItems(values,java.util.Arrays.asList(values).indexOf(""+prefs.getInt("sourceRepeat",15)),(d,i)->{
+                prefs.edit().putInt("sourceRepeat",Integer.parseInt(values[i])).apply();d.dismiss();
+                if(LinkService.running)command(LinkService.REFRESH,null);
+            }).show();
+        });
+        for(String key:new String[]{"weekday","weekend"}){
+            preference(alerts,key,key.equals("weekday")?tr("Quiet weekdays","Тихо по будням"):tr("Quiet weekends","Тихо по выходным"));
+            LinearLayout timeRow=add(alerts,new LinearLayout(this),0,-1);
+            for(String part:new String[]{"From","To"}){
+                String field=key+part;
+                Button time=button(timeRow,timeLabel(field),false,v->{
+                    int minutes=prefs.getInt(field,part.equals("From")?1320:420);
+                    new TimePickerDialog(this,(d,h,m)->{
+                        prefs.edit().putInt(field,h*60+m).apply();((Button)v).setText(timeLabel(field));
+                    },minutes/60,minutes%60,true).show();
+                });
+                time.setLayoutParams(new LinearLayout.LayoutParams(0,dp(48),1));
+            }
+        }
+        resumeAlert=button(alerts,"",false,v->command("resumeAlert",null));
+        label(alerts,tr("History is in Diagnostics. Glucose alerts stay in xDrip+.",
+            "История в разделе «Диагностика». Оповещения о сахаре настраиваются в xDrip+."),13,SOFT,false,4);
         LinearLayout appearance=card();
         Switch theme=add(appearance,new Switch(this),0,48);
         theme.setText(R.string.light);theme.setTextColor(WHITE);
@@ -316,11 +372,33 @@ public final class MainActivity extends Activity {
             renderUpdates();
         });
         release=button(updates,"",true,v->{
-            try{startActivity(Updates.releases());}
-            catch(ActivityNotFoundException ex){toast(getString(R.string.browser));}
+            new AlertDialog.Builder(this).setTitle("GlucoPulse "+Updates.available)
+                .setMessage(tr("Download and verify the update? Android will ask you to confirm installation. If prompted, allow installs and tap again.",
+                "Скачать и проверить обновление? Android попросит подтвердить установку. Если потребуется разрешение, выдайте его и повторите нажатие."))
+                .setPositiveButton(android.R.string.ok,(d,w)->Updates.install(this))
+                .setNegativeButton(android.R.string.cancel,null).show();
         });
         label(root,getString(R.string.background),13,SOFT,false,10);
         if(getSharedPreferences("link",0).getBoolean("enabled",false)&&!LinkService.running)command(null,null);
+    }
+    private String timeLabel(String key){
+        boolean start=key.endsWith("From");
+        int v=prefs.getInt(key,start?1320:420);
+        return (start?tr("From ","С "):tr("To ","До "))+String.format(java.util.Locale.ROOT,"%02d:%02d",v/60,v%60);
+    }
+    private String expiryLabel(){
+        long stamp=prefs.getLong("expiry19",0);
+        return tr("Sensor end (manual) · ","Окончание (вручную) · ")+(stamp==0?"—":android.text.format.DateFormat.format("dd.MM.yyyy HH:mm",stamp));
+    }
+    private void preference(LinearLayout parent,String key,String title){
+        Switch sw=add(parent,new Switch(this),6,-1);
+        sw.setText(title);sw.setTextColor(WHITE);sw.setMinHeight(dp(48));sw.setChecked(prefs.getBoolean(key,key.equals("sourceAlerts")));
+        sw.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(key,on).apply();PhoneInfo.refresh(this);if(key.equals("sourceAlerts")&&LinkService.running)command(LinkService.REFRESH,null);});
+    }
+    private void scan(){startActivityForResult(new Intent(this,PairCamera.class),19);}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(request,permissions,grants);
+        if(request==19 && grants.length>0 && grants[0]==0)scan();
     }
     private String idleLabel(){
         return tr("Auto-stop · ","Автоотключение · ")+(prefs.getBoolean("autoStop",true)?
@@ -348,6 +426,15 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==19 && result==RESULT_OK && data!=null && LinkService.waiting){
+            String[] parts=data.getStringExtra("code").split(":");
+            new AlertDialog.Builder(this).setTitle(tr("Share with this computer?","Разрешить передачу на компьютер?"))
+                .setMessage(parts[1]).setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(android.R.string.ok,(d,w)->{
+                    if(LinkService.waiting)startService(new Intent(this,LinkService.class).setAction(LinkService.PAIR)
+                        .putExtra("address",parts[1]).putExtra("code",parts[2]));
+                }).show();
+        }
         if(request==18 && result==RESULT_OK && data!=null && data.getData()!=null){
             try(OutputStream out=getContentResolver().openOutputStream(data.getData())){
                 out.write(Diagnostics.report(this).getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -426,7 +513,7 @@ public final class MainActivity extends Activity {
         },"xDrip check").start();
     }
     private void renderUpdates(){
-        String key=Updates.checking+"/"+Updates.status+"/"+Updates.available;
+        String key=Updates.progress+"/"+Updates.checking+"/"+Updates.status+"/"+Updates.available;
         if(key.equals(previousUpdate))return;
         previousUpdate=key;
         checkUpdates.setEnabled(!Updates.checking);
@@ -434,11 +521,15 @@ public final class MainActivity extends Activity {
         updateStatus.setVisibility(Updates.status==0||Updates.checking?View.GONE:View.VISIBLE);
         if(Updates.status!=0)updateStatus.setText(Updates.status);
         release.setVisibility(Updates.available.isEmpty()?View.GONE:View.VISIBLE);
-        release.setText(getString(R.string.new_release)+" · "+Updates.available+" ↗");
+        release.setEnabled(Updates.progress<0);
+        release.setText(Updates.progress>=0?Updates.progress+"%":tr("Download and install ","Скачать и установить ")+Updates.available);
     }
     private final Runnable tick=new Runnable(){public void run(){
         Updates.check(MainActivity.this,false);
         renderUpdates();
+        long left=LinkService.snoozeUntil-SystemClock.elapsedRealtime();
+        resumeAlert.setVisibility(left>0 && LinkService.running?View.VISIBLE:View.GONE);
+        if(left>0)resumeAlert.setText(tr("Resume · ","Возобновить · ")+((left+59999)/60000)+tr(" min"," мин"));
         if(revision!=Devices.revision){
             if(LinkService.text==R.string.enabled)ip.setText("");
             drawDevices();

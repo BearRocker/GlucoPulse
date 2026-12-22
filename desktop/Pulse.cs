@@ -18,8 +18,8 @@ using System.Media;
 using System.Threading.Tasks;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows7.0")]
-[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.9.0.0")]
 [assembly: System.Reflection.AssemblyProduct("GlucoPulse Link")]
 public partial class Pulse : Window {
     Color mint, warn;
@@ -191,7 +191,7 @@ public partial class Pulse : Window {
                 Caption(age,AgeText());
                 value.Foreground=status.Foreground=Paint(warn);
                 UpdateTray();
-                if((last!="Disconnected" || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(prefs.Repeat) || snoozed=="Disconnected") &&
+                if((last!="Disconnected" || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(RepeatFor("Disconnected")) || snoozed=="Disconnected") &&
                     (snoozed!="Disconnected" || DateTime.UtcNow>=until)){
                     snoozed=null;
                     Alert("Disconnected","Reconnecting…");
@@ -313,7 +313,7 @@ public partial class Pulse : Window {
         SaveOptions();
     }
     void Offline(){
-        samples=Array.Empty<Reading>();notice?.Close();snoozed=null;lost=false;
+        deviceInfo.Text="";samples=Array.Empty<Reading>();notice?.Close();snoozed=null;lost=false;
         local=null;auth=null;last="";normal=false;
         Caption(login,"Tailscale");
         Caption(error,"Tailscale disconnected");
@@ -353,6 +353,15 @@ public partial class Pulse : Window {
             DataContext = new { value, status, units, age }
         };
         SetupDisplay();
+        Caption(qrButton,"Pair by QR");
+        Caption(automatic,"Prefer Wi-Fi with Tailscale fallback");
+        automatic.IsChecked=prefs.AutoWifi;
+        automatic.Click+=(_,_)=>{prefs.AutoWifi=automatic.IsChecked==true;SaveDisplay();Poll();};
+        qrButton.Click+=async (_,_)=>{
+            if(link==null || local==null){Caption(error,"Connect to Tailscale");return;}
+            try{await link.StandardInput.WriteLineAsync("QR");}
+            catch{Caption(error,"Disconnected");}
+        };
         player.MediaFailed+=(_,_)=>SystemSounds.Exclamation.Play();
         bool bright=false;
         try{
@@ -370,7 +379,7 @@ public partial class Pulse : Window {
         updateTimer.Tick+=(_,_)=>CheckUpdates();
         autoUpdates.Click+=(_,_)=>{StorePreferences();CheckUpdates();};
         checkUpdates.Click+=(_,_)=>CheckUpdates(true);
-        releaseButton.Click+=(_,_)=>OpenSystemItem(()=>Releases);
+        releaseButton.Click+=(_,_)=>InstallUpdate();
         Caption(physical,"Prefer a network without VPN");
         Caption(route,paused?"Tailscale disconnected":"Connecting…");
         physical.Click+=(_,_)=>{StorePreferences();RestartTransport();};
@@ -485,7 +494,7 @@ public partial class Pulse : Window {
         catch{Caption(error,"Could not save settings");return;}
         Caption(error,local==null?"Connecting to Tailscale…":"This PC   "+local+"\nEnter this address in the Android app.");
         ageTimer.Stop();Caption(value,"—");UpdateTray();
-        if(ip!=url){samples=Array.Empty<Reading>();snoozed=null;lastReply=null;RenderChart();}
+        if(ip!=url){deviceInfo.Text="";samples=Array.Empty<Reading>();snoozed=null;lastReply=null;RenderChart();}
         CancelRetry();url=ip;lower=a;upper=b;
         Caption(limits,$"Thresholds   {a:F1}  –  {b:F1}   mmol/L");
         generation++;busy=false;last="";Open(false);
@@ -504,7 +513,7 @@ public partial class Pulse : Window {
         if(snoozed!=kind)snoozed=null;
         if(!ok || kind!=s){
             if(last==kind && notice!=null && noticeBody!=null)noticeBody.Text=T(v=="—"?t:v+" mmol/L • "+t);
-            if(last!=kind || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(prefs.Repeat) || snoozed!=null){
+            if(last!=kind || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(RepeatFor(kind)) || snoozed!=null){
                 if(snoozed==null || DateTime.UtcNow>=until){
                     snoozed=null;
                     Alert(kind,v=="—"?t:v+" mmol/L • "+t);notified=DateTime.UtcNow;
@@ -554,8 +563,26 @@ public partial class Pulse : Window {
                     Caption(error,"This PC   "+local+"\nEnter this address in the Android app.");
                     Caption(route,"Tailscale");
                     if(url!=null)Poll();
+                } else if(line.StartsWith("QR ")){
+                    using var stream=new MemoryStream(Convert.FromBase64String(line.Substring(3)));
+                    var img=new System.Windows.Media.Imaging.BitmapImage();
+                    img.BeginInit();img.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    img.StreamSource=stream;img.EndInit();
+                    pairImage.Source=img;
+                    pairImage.Visibility=Visibility.Visible;
+                    Caption(error,"Scan within two minutes");
+                    HideCodeLater(img);
+                } else if(line=="QRERR"){
+                    Caption(error,"Disconnected");
+                } else if(line.StartsWith("PAIRED ")){
+                    pairImage.Source=null;pairImage.Visibility=Visibility.Collapsed;
+                    host.Text=line.Substring(7);Open(true);
+                    Caption(error,"Phone address filled in. Save to connect.");
+                } else if(line.StartsWith("INFO "+generation+" ")){
+                    ReadPhoneInfo(line);
                 } else if(line.StartsWith("ROUTE "+generation+" ")){
                     Caption(route,line.Split(' ')[2] switch{
+                        "WIFI"=>"Wi-Fi · TLS",
                         "LAN"=>"Tailscale · local network",
                         "DIRECT"=>"Tailscale · direct",
                         "RELAY"=>"Tailscale · relay",
@@ -570,6 +597,25 @@ public partial class Pulse : Window {
         Caption(login,"Retry");
         Recover();
     }
+    async void HideCodeLater(System.Windows.Media.ImageSource source){
+        await Task.Delay(TimeSpan.FromMinutes(2));
+        if(pairImage.Source==source){
+            pairImage.Source=null;pairImage.Visibility=Visibility.Collapsed;
+            Caption(error,"");
+        }
+    }
+    void ReadPhoneInfo(string line){
+        string[] v=line.Split(' ');
+        if(v.Length!=8 || !long.TryParse(v[5],out var expiry))return;
+        string text=v[2]+" "+T("ms")+" · "+T(v[6]);
+        if(v[7]=="true")text+=" · "+T("Backup ready");
+        if(v[3]!="-1")text+="\n"+T("Phone")+" "+v[3]+"%"+(v[4]=="true"?" ⚡":"");
+        if(expiry>0 && expiry<=253402300799){
+            var end=DateTimeOffset.FromUnixTimeSeconds(expiry).LocalDateTime;
+            text+="\n"+T("Sensor end (manual)")+" "+end+" · "+Math.Max(0,(int)(end-DateTime.Now).TotalHours)+T("h");
+        }
+        deviceInfo.Text=text;
+    }
     async void Poll(){
         if(paused||closed)return;
         if(url==null){Open(true);return;}
@@ -582,7 +628,7 @@ public partial class Pulse : Window {
         int g=++generation;busy=true;
         if(!interrupted && value.Text=="—"){Caption(status,"Refreshing…");Caption(age,"Tailscale");UpdateTray();}
         try{
-            await link.StandardInput.WriteLineAsync(g+" "+url);
+            await link.StandardInput.WriteLineAsync(g+" "+url+(prefs.AutoWifi?" AUTO":" TS"));
             await Task.Delay(17000);
             if(!closed&&busy&&generation==g){
                 busy=false;Recover();

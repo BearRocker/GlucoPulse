@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using Timer = System.Windows.Threading.DispatcherTimer;
@@ -11,12 +12,40 @@ public partial class Pulse {
     bool checking;
     const string Releases="https://github.com/BearRocker/GlucoPulse/releases/latest";
 
+    bool installing;
+    async void InstallUpdate(){
+        if(installing || available=="" || MessageBox.Show(T("Download and install")+" "+available+"?\n"+T("After verification the app closes for installation."),"GlucoPulse",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
+        installing=true;releaseButton.IsEnabled=false;
+        try{
+            string folder=Path.Combine(Path.GetDirectoryName(options),"updates");
+            Directory.CreateDirectory(folder);
+            var info=new ProcessStartInfo(ExtractResource("PulseLink.exe")){
+                UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,WorkingDirectory=folder
+            };
+            info.ArgumentList.Add("--download");info.ArgumentList.Add(installed);info.ArgumentList.Add(available);
+            using var child=Process.Start(info);
+            bool ready=false;
+            while(await child.StandardOutput.ReadLineAsync() is string line){
+                if(line=="READY")ready=true;
+                if(int.TryParse(line,out var n))releaseButton.Content=n+"%";
+            }
+            await child.WaitForExitAsync();
+            if(closed)return;
+            if(!ready || child.ExitCode!=0)throw new IOException();
+            var setup=Process.Start(new ProcessStartInfo(Path.Combine(folder,"GlucoPulse-Setup.exe")){UseShellExecute=false,WorkingDirectory=folder});
+            if(setup==null)throw new IOException();
+            Close();
+        }catch{
+            MessageBox.Show(T("Update failed"),"GlucoPulse");
+        }finally{installing=false;releaseButton.IsEnabled=true;RenderUpdates();}
+    }
+
     void RenderUpdates(){
         autoUpdates.Content=T("Check for updates daily");
         checkUpdates.Content=T(checking?"Checking…":"Check now");
         checkUpdates.IsEnabled=!checking;
         updateState.Text="v"+installed+(checkStatus==""?"":" · "+T(checkStatus));
-        releaseButton.Content=T("Update available")+" · "+available+" ↗";
+        releaseButton.Content=T("Download and install")+" · "+available;
         releaseButton.Visibility=available==""?Visibility.Collapsed:Visibility.Visible;
         quick.expand.Content=T("Open widget")+(available==""?"":" · ↑ "+available);
     }

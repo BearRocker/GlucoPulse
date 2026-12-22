@@ -102,7 +102,7 @@ final class Model: ObservableObject {
     @Published var events:[(Date,String)]=[]
     var lastReply:Date?
     var wasDisconnected=false
-    var snooze:(String,Date)?
+    @Published var snooze:(String,Date)?
     var player:NSSound?
     var prefs:NSPanel?
     var repeatSeconds:Double {Double(max(1,UserDefaults.standard.object(forKey:"repeat18") as? Int ?? 15))*60}
@@ -115,9 +115,10 @@ final class Model: ObservableObject {
         let key=soundKey(name)
         let clock=Calendar.current.dateComponents([.hour,.minute],from:Date())
         let now=(clock.hour ?? 0)*60+(clock.minute ?? 0)
+        let weekend=Calendar.current.isDateInWeekend(Date()) && settings.bool(forKey:"weekend19")
         let night=settings.bool(forKey:"night18") && QuietHours.contains(now,
-            from:settings.object(forKey:"quietStart") as? Int ?? QuietHours.start,
-            to:settings.object(forKey:"quietEnd") as? Int ?? QuietHours.end)
+            from:settings.object(forKey:weekend ? "weekendFrom":"quietStart") as? Int ?? QuietHours.start,
+            to:settings.object(forKey:weekend ? "weekendTo":"quietEnd") as? Int ?? QuietHours.end)
         let custom=settings.string(forKey:key) ?? ""
         player=custom.isEmpty ? nil:NSSound(contentsOfFile:custom,byReference:false)
         if player==nil {
@@ -125,7 +126,17 @@ final class Model: ObservableObject {
             player=NSSound(named:NSSound.Name(tone))
         }
         player?.stop()
-        player?.volume=night && key != "low18" && key != "high18" ? 0.25:1
+        soundTimer?.invalidate()
+        let volume:Float=night && key != "low18" && key != "high18" ? 0.25:1
+        player?.volume=volume
+        if settings.bool(forKey:"ramp19") && key != "low18" && key != "high18",let sound=player{
+            sound.volume=volume*0.25
+            let step=volume*0.75/10
+            soundTimer=Timer.scheduledTimer(withTimeInterval:0.1,repeats:true){ timer in
+                sound.volume=min(volume,sound.volume+step)
+                if sound.volume>=volume || !sound.isPlaying{timer.invalidate()}
+            }
+        }
         if player?.play() != true { NSSound.beep() }
     }
     func options(){
@@ -170,8 +181,91 @@ final class Model: ObservableObject {
         checkUpdates()
         updateTimer=Timer.scheduledTimer(withTimeInterval:3600,repeats:true){[weak self] _ in self?.checkUpdates()}
     }
+    @Published var automatic=UserDefaults.standard.object(forKey:"auto19") as? Bool ?? true {
+        didSet{UserDefaults.standard.set(automatic,forKey:"auto19");poll()}
+    }
+    @Published var phoneInfo=""
+    @Published var pairingImage:NSImage?
+    @Published var pairingStatus=""
+    @Published var alerts:[(Date,String)]=[]
+    @Published var downloading=false
+    var pairingID=UUID()
+    var soundTimer:Timer?
+    func requestCode(){
+        guard let input,!localIP.isEmpty else{pairingStatus="Connect to Tailscale";return}
+        pairingStatus="Checking…"
+        do{try input.write(contentsOf:Data("QR\n".utf8))}
+        catch{pairingStatus="Disconnected"}
+    }
+    func metadata(_ line:String){
+        let v=line.split(separator:" ").map(String.init)
+        guard v.count==8,let ms=Int(v[2]),let battery=Int(v[3]),let expiry=Double(v[5]) else{return}
+        var text="\(ms) "+tr("ms")+" · "+tr(v[6])
+        if v[7]=="true"{text+=" · "+tr("Backup ready")}
+        if battery>=0{text+="\n"+tr("Phone")+" \(battery)%"+(v[4]=="true" ? " ⚡":"")}
+        if expiry>0{
+            let end=Date(timeIntervalSince1970:expiry)
+            text+="\n"+tr("Sensor end (manual)")+" "+end.formatted()+" · "+end.formatted(.relative(presentation:.numeric))
+        }
+        phoneInfo=text
+    }
+    func repeatDelay(_ event:String)->Double{
+        let n=UserDefaults.standard.integer(forKey:"interval-"+soundKey(event))
+        return n>0 ? Double(n*60):repeatSeconds
+    }
+    func resumeAlert(){
+        snooze=nil;notified = .distantPast
+        if offline{recover()}else{poll()}
+    }
     func openRelease(){
-        NSWorkspace.shared.open(URL(string:"https://github.com/BearRocker/GlucoPulse/releases/latest")!)
+        guard !downloading,!available.isEmpty,let exe=Bundle.main.executableURL else{return}
+        let question=NSAlert()
+        question.messageText=tr("Download and install")+" "+available+"?"
+        question.informativeText=tr("The app will restart after verification.")
+        question.addButton(withTitle:tr("Download and install"))
+        question.addButton(withTitle:tr("Cancel"))
+        guard question.runModal() == .alertFirstButtonReturn else{return}
+        let version=available,local=installed
+        downloading=true
+        let progress=NSPanel(contentRect:NSRect(x:0,y:0,width:330,height:66),styleMask:.titled,backing:.buffered,defer:false)
+        progress.title="GlucoPulse Link "+version
+        let bar=NSProgressIndicator(frame:NSRect(x:18,y:22,width:294,height:22))
+        bar.isIndeterminate=false;bar.maxValue=100
+        progress.contentView?.addSubview(bar);progress.center();progress.makeKeyAndOrderFront(nil)
+        DispatchQueue.global().async{
+            let fm=FileManager.default
+            let temp=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer{try? fm.removeItem(at:temp)}
+            do{
+                try fm.createDirectory(at:temp,withIntermediateDirectories:false)
+                let task=Process(),pipe=Pipe()
+                task.executableURL=exe.deletingLastPathComponent().appendingPathComponent("PulseLink")
+                task.arguments=["--download",local,version]
+                task.currentDirectoryURL=temp;task.standardOutput=pipe
+                try task.run()
+                var buffer=""
+                while true{
+                    let data=pipe.fileHandleForReading.availableData
+                    if data.isEmpty{break}
+                    buffer+=String(decoding:data,as:UTF8.self)
+                    while let i=buffer.firstIndex(of:"\n"){
+                        if let value=Double(buffer[..<i]){DispatchQueue.main.async{bar.doubleValue=value}}
+                        buffer.removeSubrange(...i)
+                    }
+                }
+                task.waitUntilExit()
+                guard task.terminationStatus==0 else{throw URLError(.cannotDecodeContentData)}
+                try installMac(temp,version)
+                DispatchQueue.main.async{NSApp.terminate(nil)}
+            }catch{
+                DispatchQueue.main.async{
+                    progress.orderOut(nil);self.downloading=false
+                    let alert=NSAlert();alert.messageText=self.tr("Update failed")
+                    alert.informativeText=error.localizedDescription
+                    alert.runModal()
+                }
+            }
+        }
     }
     func checkUpdates(manual:Bool=false){
         guard !checking,manual || dailyUpdates,let app=Bundle.main.executableURL else{return}
@@ -368,7 +462,7 @@ final class Model: ObservableObject {
                 result=ResultView(name:"Offline · last reading",detail:result.detail,value:result.value)
                 let expired=snooze?.0=="Disconnected" && (snooze?.1 ?? .distantFuture)<=Date()
                 if expired{snooze=nil}
-                let sound=expired || last != "Disconnected" || Date().timeIntervalSince(notified)>=repeatSeconds
+                let sound=expired || last != "Disconnected" || Date().timeIntervalSince(notified)>=repeatDelay("Disconnected")
                 if sound || popup != nil {alert("Disconnected",route,sound:sound)}
                 if sound {notified=Date()}
                 last="Disconnected"
@@ -391,7 +485,7 @@ final class Model: ObservableObject {
         }
     }
     func disconnect(){
-        samples=[];snooze=nil;wasDisconnected=false
+        samples=[];phoneInfo="";snooze=nil;wasDisconnected=false
         cancelRetry();networkChange?.invalidate();route=""
         paused=true
         UserDefaults.standard.set(true,forKey:"tailscalePaused")
@@ -460,7 +554,10 @@ final class Model: ObservableObject {
     func alert(_ name:String,_ info:String,test:Bool=false,sound:Bool=true){
         if !test,let snooze,snooze.0==name && snooze.1>Date(){return}
         #if !UITEST
-        if sound {play(name)}
+        if sound {
+            if !test {alerts=Array((alerts+[(Date(),name)]).suffix(50))}
+            play(name)
+        }
         #endif
         if test && popup != nil && !testVisible {popup?.orderFrontRegardless();return}
         alertTitle=name;alertBody=info
@@ -507,7 +604,7 @@ final class Model: ObservableObject {
         guard let l=number(low),let h=number(high),l>0,h>l,h<100,(l*10).rounded()==l*10,(h*10).rounded()==h*10 else {
             error="Use up to one decimal place. The high threshold must be greater than the low threshold.";return
         }
-        if target != ip {samples=[];snooze=nil;lastReply=nil}
+        if target != ip {samples=[];phoneInfo="";snooze=nil;lastReply=nil}
         a=l;b=h;target=ip
         limits=String(format:"Thresholds   %.1f  –  %.1f   mmol/L",l,h)
         if restoreOnly {return}
@@ -554,6 +651,21 @@ final class Model: ObservableObject {
         }
     }
     func receive(_ line:String){
+        if line.hasPrefix("QR "),let data=Data(base64Encoded:String(line.dropFirst(3))){
+            pairingImage=NSImage(data:data);pairingStatus="Scan within two minutes"
+            pairingID=UUID();let id=pairingID
+            DispatchQueue.main.asyncAfter(deadline:.now()+120){[weak self] in
+                if self?.pairingID==id{self?.pairingImage=nil;self?.pairingStatus=""}
+            }
+            return
+        }
+        if line=="QRERR"{pairingStatus="Disconnected";return}
+        if line.hasPrefix("PAIRED "){
+            pairingImage=nil;pairingStatus="Phone address filled in. Save to connect."
+            ip=String(line.dropFirst(7));editing=true
+            return
+        }
+        if line.hasPrefix("INFO \(serial) "){metadata(line);return}
         if line.hasPrefix("LOGIN "),let url=signInURL(String(line.dropFirst(6))){
             login=url;network="Sign in to Tailscale";result=ResultView(name:network,detail:"");return
         }
@@ -567,7 +679,7 @@ final class Model: ObservableObject {
         if line.hasPrefix("ROUTE \(serial) ") {
             let code=String(line.split(separator:" ").last ?? "")
             trace(["LAN","DIRECT","RELAY"].contains(code) ? code:"unknown path")
-            route=["LAN":"Tailscale · local network","DIRECT":"Tailscale · direct","RELAY":"Tailscale · relay"][code] ?? "Tailscale"
+            route=["WIFI":"Wi-Fi · TLS","LAN":"Tailscale · local network","DIRECT":"Tailscale · direct","RELAY":"Tailscale · relay"][code] ?? "Tailscale"
             return
         }
         guard pending,line.hasPrefix("\(serial) ") else{return}
@@ -612,7 +724,7 @@ final class Model: ObservableObject {
         retry?.invalidate();retry=nil
         serial+=1;let id=serial;pending=true
         if !offline && result.value=="—"{result=ResultView(name:"Refreshing…",detail:"Tailscale")}
-        do{try input.write(contentsOf:Data("\(id) \(ip)\n".utf8))}
+        do{try input.write(contentsOf:Data("\(id) \(ip) \(automatic ? "AUTO":"TS")\n".utf8))}
         catch{pending=false;process?.terminate();recover();return}
         DispatchQueue.main.asyncAfter(deadline:.now()+17){
             if self.pending && self.serial==id{
@@ -634,7 +746,7 @@ final class Model: ObservableObject {
         if r.normal && event==r.name {
             if !testVisible {dismiss()}
         } else {
-            let sound = last != event || Date().timeIntervalSince(notified)>=repeatSeconds || snooze != nil
+            let sound = last != event || Date().timeIntervalSince(notified)>=repeatDelay(event) || snooze != nil
             if sound || popup != nil {
                 if let snooze,snooze.1>Date(){last=event;return}
                 snooze=nil
@@ -692,7 +804,7 @@ struct Widget:View {
                                 Text("GlucoPulse Link · "+m.installed).font(.headline)
                                 Toggle(m.tr("Check for updates daily"),isOn:$m.dailyUpdates)
                                 if !m.available.isEmpty {
-                                    Button(m.tr("Update available")+" · "+m.available+" ↗",action:m.openRelease)
+                                    Button(m.tr("Download and install")+" · "+m.available,action:m.openRelease)
                                 }
                                 HStack{
                                     Text(m.tr(m.updateState)).font(.callout)
@@ -749,7 +861,11 @@ struct Widget:View {
                         Button(m.tr("Disconnect from Tailscale"),action:m.disconnect)
                     }
                 }
-                Toggle(m.tr("Prefer a network without VPN"),isOn:$m.preferPhysical)
+                HStack{
+                    Toggle(m.tr("Prefer a network without VPN"),isOn:$m.preferPhysical)
+                    Spacer()
+                    Button("QR"){m.options();m.requestCode()}.disabled(m.localIP.isEmpty)
+                }
                 if !m.route.isEmpty {Text(m.tr(m.route)).font(.callout).foregroundColor(.secondary)}
                 Divider()
                 Picker(m.tr("Language"),selection:$m.language){
@@ -789,6 +905,39 @@ final class MiniPanel:NSPanel {
     }
 }
 
+func installMac(_ temp:URL,_ version:String)throws{
+    let fm=FileManager.default
+    let mount=temp.appendingPathComponent("volume")
+    let target=Bundle.main.bundleURL
+    guard target.pathExtension=="app",fm.isWritableFile(atPath:target.deletingLastPathComponent().path) else{throw CocoaError(.fileWriteNoPermission)}
+    func run(_ tool:String,_ args:[String])throws{
+        let p=Process();p.executableURL=URL(fileURLWithPath:tool);p.arguments=args
+        p.standardOutput=FileHandle.nullDevice
+        try p.run();p.waitUntilExit()
+        if p.terminationStatus != 0{throw CocoaError(.fileWriteUnknown)}
+    }
+    try run("/usr/bin/hdiutil",["attach","-readonly","-nobrowse","-mountpoint",mount.path,temp.appendingPathComponent("GlucoPulse-macOS.dmg").path])
+    defer{try? run("/usr/bin/hdiutil",["detach",mount.path])}
+    let app=mount.appendingPathComponent("GlucoPulse Link.app")
+    guard let bundle=Bundle(url:app),bundle.bundleIdentifier==Bundle.main.bundleIdentifier,
+          bundle.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String==version else{throw CocoaError(.fileReadCorruptFile)}
+    let stage=try fm.url(for:.itemReplacementDirectory,in:.userDomainMask,appropriateFor:target,create:true)
+    defer{try? fm.removeItem(at:stage)}
+    let copy=stage.appendingPathComponent(target.lastPathComponent)
+    try run("/usr/bin/ditto",[app.path,copy.path])
+    try run("/usr/bin/codesign",["--verify","--strict","--deep",copy.path])
+    let previous=".GlucoPulse-"+UUID().uuidString
+    let backup=target.deletingLastPathComponent().appendingPathComponent(previous)
+    _=try fm.replaceItemAt(target,withItemAt:copy,backupItemName:previous,options:[.withoutDeletingBackupItem,.usingNewMetadataOnly])
+    do{
+        try run("/usr/bin/open",["-n",target.path])
+        try? fm.removeItem(at:backup)
+    }catch{
+        _=try fm.replaceItemAt(target,withItemAt:backup)
+        throw error
+    }
+}
+
 func soundKey(_ name:String)->String {
     switch name{
     case "Low glucose":return "low18"
@@ -796,6 +945,62 @@ func soundKey(_ name:String)->String {
     case "Rapid fall","Rapid rise":return "trend18"
     case "Connection restored":return "online18"
     default:return "other18"
+    }
+}
+
+struct Connection19:View{
+    @ObservedObject var model:Model
+    var body:some View{
+        HStack{
+            Text(model.tr("Connection")).font(.headline)
+            Spacer()
+            Button(model.tr("Pair by QR")){model.requestCode()}.disabled(model.localIP.isEmpty)
+        }
+        if let image=model.pairingImage{
+            Image(nsImage:image).interpolation(.none).resizable().frame(width:250,height:250)
+        }
+        if !model.pairingStatus.isEmpty{Text(model.tr(model.pairingStatus))}
+        Toggle(model.tr("Prefer Wi-Fi with Tailscale fallback"),isOn:$model.automatic)
+        Text(model.tr(model.route)).foregroundColor(.secondary)
+        if !model.phoneInfo.isEmpty{Text(model.phoneInfo).font(.callout)}
+    }
+}
+struct Repeat19:View{
+    @ObservedObject var model:Model
+    let key:String
+    @State var refresh=0
+    var body:some View{
+        let field="interval-"+key
+        let n=UserDefaults.standard.integer(forKey:field)
+        Menu(n==0 ? model.tr("Default"):"\(n) "+model.tr("min")){
+            ForEach([0,5,10,15,30,60],id:\.self){value in
+                Button(value==0 ? model.tr("Default"):"\(value) "+model.tr("min")){
+                    UserDefaults.standard.set(value,forKey:field);refresh+=1
+                }
+            }
+        }.fixedSize().id(refresh).help(model.tr("Repeat (min)"))
+    }
+}
+struct AlertHistory19:View {
+    @ObservedObject var model:Model
+    var body:some View{
+        if let pause=model.snooze{
+            TimelineView(.periodic(from:.now,by:1)){ctx in
+                if pause.1>ctx.date{
+                    HStack{
+                        Text(model.tr(pause.0))
+                        Text(pause.1,style:.timer)
+                        Button(model.tr("Resume alerts")){model.resumeAlert()}
+                    }
+                }
+            }
+        }
+        DisclosureGroup(model.tr("Alert history")){
+            if model.alerts.isEmpty{Text("—")}
+            ForEach(model.alerts.indices.reversed().map{$0},id:\.self){i in
+                Text(model.alerts[i].0.formatted()+" · "+model.tr(model.alerts[i].1)).font(.caption)
+            }
+        }
     }
 }
 
@@ -808,6 +1013,10 @@ struct Options18:View {
     @AppStorage("quietStart") var quietStart=QuietHours.start
     @AppStorage("quietEnd") var quietEnd=QuietHours.end
     @State var changed=0
+    @AppStorage("weekend19") var weekend=false
+    @AppStorage("weekendFrom") var weekendFrom=QuietHours.start
+    @AppStorage("weekendTo") var weekendTo=QuietHours.end
+    @AppStorage("ramp19") var ramp=false
     @AppStorage("snap18") var snap=true
     var report:String {
         model.events.filter{Date().timeIntervalSince($0.0)<86400}
@@ -816,6 +1025,8 @@ struct Options18:View {
     var body:some View {
         ScrollView{
         VStack(alignment:.leading,spacing:10){
+            Connection19(model:model)
+            Divider()
             Text(model.tr("Widget")).font(.headline)
             HStack{
                 Text(model.tr("Scale"))
@@ -845,6 +1056,8 @@ struct Options18:View {
             }.pickerStyle(.segmented)
             Toggle(model.tr("Rapid rise / fall (↑↑ ↓↓)"),isOn:$trends)
             Toggle(model.tr("Connection restored"),isOn:$restore)
+            Toggle(model.tr("Fade in non-critical sounds"),isOn:$ramp)
+            AlertHistory19(model:model)
             Toggle(model.tr("Quiet hours"),isOn:$night)
             if night {
                 HStack(spacing:18) {
@@ -852,6 +1065,13 @@ struct Options18:View {
                     DatePicker(model.tr("Until"),selection:QuietHours.time($quietEnd),displayedComponents:.hourAndMinute)
                 }.environment(\.timeZone,TimeZone(secondsFromGMT:0)!)
                  .environment(\.locale,Locale(identifier:model.language=="ru" ? "ru_RU":"en_GB"))
+                Toggle(model.tr("Separate weekend hours"),isOn:$weekend)
+                if weekend {
+                    HStack{
+                        DatePicker(model.tr("From"),selection:QuietHours.time($weekendFrom),displayedComponents:.hourAndMinute)
+                        DatePicker(model.tr("Until"),selection:QuietHours.time($weekendTo),displayedComponents:.hourAndMinute)
+                    }.environment(\.timeZone,TimeZone(secondsFromGMT:0)!)
+                }
                 Text(model.tr(quietStart==quietEnd ? "Choose different times to enable quiet hours." : "Low and high glucose alerts keep their usual volume. Other sounds play at 25%."))
                     .font(.callout).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
             }
@@ -862,6 +1082,7 @@ struct Options18:View {
                 HStack{
                     Text(model.tr(name=="Rapid rise" ? "Rapid rise / fall (↑↑ ↓↓)":name))
                     Spacer()
+                    Repeat19(model:model,key:key)
                     Button("♫"){model.play(name)}
                     Button("WAV…"){
                         let dialog=NSOpenPanel()
@@ -1195,6 +1416,9 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         win.makeKeyAndOrderFront(nil)
         #if UITEST
+        model.metadata("INFO 19 123 67 true 0 WEB false")
+        precondition(model.phoneInfo.contains("67%") && model.phoneInfo.contains("123"))
+        model.phoneInfo=""
         model.receiveUpdate("UPDATE 1.10.0")
         precondition(model.available=="1.10.0")
         model.receiveUpdate("CURRENT")

@@ -45,8 +45,21 @@ The script generates a bilingual Finder layout, places the app and an Applicatio
 
 ## Windows installer from macOS
 
-Build the Windows Go helper as above. Install NSIS 3 (Homebrew package `makensis`), Python 3 and the .NET 10 SDK. Run `sh desktop/build-setup.sh` from the project root. It produces `outputs/GlucoPulse-Setup.exe` for Windows x64, with the .NET and Windows Desktop runtimes included. The portable ZIP build described above remains framework-dependent.
+Build the Windows Go helper as above. Install NSIS 3 (Homebrew package `makensis`), Python 3 and the .NET 10 SDK. Run `sh desktop/build-setup.sh` from the project root. It produces `outputs/GlucoPulse-Setup.exe` for Windows x64, with the .NET and Windows Desktop runtimes included. The standalone executable built above remains framework-dependent.
 
 For Authenticode, install `osslsigncode` and export `GP_WIN_CERT` and `GP_WIN_KEY` as paths to the PEM certificate chain and its private key outside this repository. For a CA-issued certificate, set `GP_WIN_CA` to the verification CA bundle and `GP_WIN_TIMESTAMP` to your RFC 3161 service. Without a CA bundle the script verifies against the certificate file provided for the preview. The build signs the embedded helper before publishing, then the app, uninstaller and installer. Do not distribute any private key.
 
 For macOS, set `MAC_SIGN_IDENTITY` to a Developer ID Application identity before running `sh build-mac.sh` in `desktop`. The build enables Hardened Runtime and verifies the signature. Without an identity it uses ad hoc signing. Notarization is a separate release step.
+
+## 1.9.0 preview and signed updates
+
+The Android build downloads ZXing Core 3.5.3 from Maven Central into `work` and verifies its SHA-256. The desktop QR encoder is pinned in `bridge/go.mod`. Restricted tailnets must allow TCP 18761 to the phone and TCP 18763 to the computer for pairing. Opt-in direct mode uses TCP 18762 on the phone's private Wi-Fi interface.
+
+After all platform signing, run the following in the directory containing the three final installers with OpenSSL 3 or newer. Use the numeric version without the tag prefix.
+
+```sh
+GP_RELEASE_KEY=/private/path/to/release.pem sh /path/to/desktop/sign-release.sh 1.9.0
+shasum -a 256 -c SHA256SUMS.txt
+```
+
+Upload the three installers, `SHA256SUMS.txt`, `GlucoPulse.txt` and `GlucoPulse.sig` to the corresponding GitHub release (tag `v1.9.0`). Keep the Ed25519 private key outside source control and back it up securely. The updater trusts the public key in `bridge/download.go`. Changing an installer requires signing the manifest again. Platform signing remains a separate step.

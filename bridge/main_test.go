@@ -77,6 +77,20 @@ func TestNetwork(t *testing.T) {
 		}
 	}
 	selectComputers(true)
+	var qr pairing
+	qr.token = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	qr.until = time.Now().Add(time.Minute)
+	if !qr.listen(pc, func(s string) string {
+		if s == addr.String() {
+			return "phone"
+		}
+		return ""
+	}) {
+		t.Fatal("QR listener")
+	}
+	if !confirmQR(phone, ip.String(), "ABCDEFGHIJKLMNOPQRSTUVWXYZ") || confirmQR(phone, ip.String(), "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+		t.Fatal("QR round trip or replay")
+	}
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.RequestURI != path {
 			w.WriteHeader(404)
