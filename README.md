@@ -1,12 +1,12 @@
-# GlucoPulse Link 1.8.0 · Preview
+# GlucoPulse Link 1.8.0
 
-[Что нового и как проверить 1.8.0 / Testing 1.8.0](docs/1.8.0.md)
+[Новые функции и настройка / New features and setup](docs/1.8.0.md)
 
-**Стабильная версия / Stable version 1.7.0**
+**Стабильная версия / Stable version 1.8.0**
 
-[Русский](#русский) · [English](#english) · [Релиз / Release 1.7.0](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.7.0)
+[Русский](#русский) · [English](#english) · [Релиз / Release 1.8.0](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.8.0)
 
-**Скачать / Download** · [Windows x64 · EXE](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe) · [macOS · ZIP](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-macOS.zip) · [Android ARM64 · APK](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Link.apk) · [SHA-256](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/SHA256SUMS.txt)
+**Скачать / Download** · [Windows x64 · EXE](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-Setup.exe) · [macOS · DMG](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-macOS.dmg) · [Android ARM64 · APK](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-Link.apk) · [SHA-256](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/SHA256SUMS.txt)
 
 ## Русский
 
@@ -26,11 +26,11 @@ GlucoPulse Link показывает на компьютере последне�
 
 | Где открыть | Какой файл выбрать |
 | --- | --- |
-| Телефон с Android 8 или новее (ARM64) | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Link.apk) |
-| Компьютер с Windows 10 или 11 (x64) | [GlucoPulse-Setup.exe](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe) |
-| Mac с macOS 13 или новее (Intel или Apple Silicon) | [GlucoPulse-macOS.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-macOS.zip) |
+| Телефон с Android 8 или новее (ARM64) | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-Link.apk) |
+| Компьютер с Windows 10 или 11 (x64) | [GlucoPulse-Setup.exe](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-Setup.exe) |
+| Mac с macOS 13 или новее (Intel или Apple Silicon) | [GlucoPulse-macOS.dmg](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-macOS.dmg) |
 
-Если GitHub открыл [страницу выпуска](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.7.0), найдите нужный файл в **Assets**. Файлы **Source code** для установки не нужны.
+Если GitHub открыл [страницу выпуска](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.8.0), найдите нужный файл в **Assets**. Файлы **Source code** для установки не нужны.
 
 #### Сначала на телефоне
 
@@ -51,8 +51,8 @@ GlucoPulse Link показывает на компьютере последне�
 
 #### Если у вас Mac
 
-1. В «Загрузках» дважды нажмите **GlucoPulse-macOS.zip**. Если Safari уже распаковал архив, откройте появившуюся папку.
-2. Перетащите **GlucoPulse Link** в папку **Программы**. Откройте приложение из этой папки.
+1. Откройте **GlucoPulse-macOS.dmg** в «Загрузках». Если GlucoPulse уже работает, завершите его через **⌘Q**.
+2. Перетащите **GlucoPulse Link** в папку **Программы**. Извлеките диск в Finder и запустите приложение из «Программ».
 3. Перейдите к [подключению телефона](#ru-pair). Если виджет открылся на английском, выберите **Settings → Language → Русский**.
 
 <details>
@@ -67,7 +67,7 @@ GlucoPulse Link показывает на компьютере последне�
 <details>
 <summary>У меня GlucoPulse-Windows.zip вместо установщика</summary>
 
-Для перехода на 1.7.0 скачайте [установщик Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe). Для запуска старой переносимой сборки из ZIP требуется [.NET Desktop Runtime 10.0.x для Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Установите эту среду, щёлкните правой кнопкой по архиву, выберите **Извлечь всё** и откройте **GlucoPulse.exe** из распакованной папки. Если у вас есть новый установщик, используйте его и пропустите эти шаги.
+Для перехода на 1.8.0 скачайте [установщик Windows](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-Setup.exe). Для запуска старой переносимой сборки из ZIP требуется [.NET Desktop Runtime 10.0.x для Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Установите эту среду, щёлкните правой кнопкой по архиву, выберите **Извлечь всё** и откройте **GlucoPulse.exe** из распакованной папки. Если у вас есть новый установщик, используйте его и пропустите эти шаги.
 
 </details>
 
@@ -97,7 +97,7 @@ GlucoPulse Link показывает на компьютере последне�
 <img src="docs/android-ru.png" height="410" alt="Пример экрана GlucoPulse на Android">
 <img src="docs/settings-ru.png" height="410" alt="Настройки виджета на русском языке">
 
-На иллюстрациях показан пример интерфейса. В 1.7.0 есть дополнительные переключатели. Используйте свои адреса и пороги.
+На иллюстрациях показан пример интерфейса. В 1.8.0 есть дополнительные переключатели. Используйте свои адреса и пороги.
 
 </details>
 
@@ -128,7 +128,7 @@ GlucoPulse Link показывает на компьютере последне�
 | Изменить непрозрачность | Нажмите на показание у часов, затем на значок ползунков рядом с **Открыть виджет**. Выберите от 30 до 100% и нажмите галочку, чтобы скрыть ползунок. Значение сразу сохраняется для обоих размеров виджета. |
 
 - Интервал опроса влияет на задержку уведомления. Например, при опросе раз в 5 минут новый замер может появиться в виджете почти на 5 минут позже даже при хорошей связи. Частота измерений сенсора не меняется.
-- Предупреждение срабатывает и при точном совпадении с порогом. Если то же состояние сохраняется, очередное оповещение возможно через 15 минут при следующей проверке. На Mac окно можно закрыть вручную. Новое предупреждение заменяет его, а замер в диапазоне убирает. На Windows используются системный звук и уведомление из трея.
+- Порог срабатывает и при точном совпадении. По умолчанию повтор возможен через 15 минут при следующей проверке. В разделе **Уведомления** можно изменить интервал и задать режим тишины. Для графика включите **История за 24 ч для выбранных ПК** на Android и выберите **График** в маленьком окне у часов. [Настройка виджета и звуков](docs/1.8.0.md#на-компьютере).
 - При кратком обрыве связи в основном окне может остаться число с пометкой **Нет связи · последний замер**. В трее появится прочерк. Когда с момента **измерения** пройдёт 15 минут, число скрывается. Если время замера оказалось в будущем, виджет показывает его дату и время. Проверьте автоматическую настройку часов на обоих устройствах.
 
 <a name="ru-idle"></a>
@@ -137,7 +137,7 @@ GlucoPulse Link показывает на компьютере последне�
 
 Для второго компьютера повторите вход и добавление с его собственным адресом. В каждый виджет впишите один и тот же **IP телефона**. В списке **Компьютеры** можно отметить сразу несколько адресов. Снимите галочку для временного запрета доступа. Нажмите **× → Удалить**, чтобы забыть компьютер.
 
-**Отключать через 20 мин без запросов** включено по умолчанию. Телефон отслеживает обращения всех разрешённых виджетов вместе.
+**Автоотключение** учитывает запросы всех выбранных компьютеров. Выберите 15, 20, 30, 60 минут или «Никогда». В таблице показан стандартный интервал 20 минут.
 
 | Что произошло | Что делает телефон |
 | --- | --- |
@@ -146,7 +146,7 @@ GlucoPulse Link показывает на компьютере последне�
 | Телефон потерял сеть или восстанавливает Tailscale | Показывает **Подключение · таймер на паузе**. После восстановления начинает полные 20 минут заново. |
 | Все компьютеры уснули, виджеты закрыты или VPN компьютера мешает запросам, а телефон остаётся на связи | Через 20 минут без запросов отключает передачу и её автозапуск. Пробуждение компьютера само по себе передачу не включит. |
 
-Если видите **Отключено после 20 мин простоя**, нажмите **Включить передачу** на телефоне, затем **Обновить** на компьютере. Чтобы виджет снова заработал после ночного сна без действий на телефоне, отключите этот таймер и оставьте передачу включённой.
+Если видите **Отключено из-за простоя**, нажмите **Включить передачу** на телефоне, затем **Обновить** на компьютере. Чтобы виджет снова заработал после ночного сна без действий на телефоне, отключите этот таймер и оставьте передачу включённой.
 
 - После перезагрузки Android пытается возобновить включённую передачу. Если этого не произошло, откройте приложение, проверьте разрешения фоновой работы и автозапуска. После принудительной остановки откройте приложение вручную.
 - **Отключиться от Tailscale** на телефоне останавливает передачу для всех и отключает её автозапуск. На компьютере эта кнопка приостанавливает только данный виджет до нажатия **Подключить Tailscale**, в том числе после перезапуска. Сохранённые устройства остаются в аккаунте.
@@ -158,7 +158,7 @@ GlucoPulse Link показывает на компьютере последне�
 Начните с выключенной опции **Предпочитать сеть без VPN**. Тогда приложение может использовать обычный маршрут системы, в том числе через работающий VPN. Если связь нестабильна, изменяйте настройку на одном устройстве за раз и проверяйте результат кнопкой **Обновить**.
 
 - **Android.** При активном VPN приложение может выбрать доступную сеть вне него. Приоритет у Wi-Fi, также могут использоваться мобильные данные. Если хотите, чтобы трафик шёл только по правилам вашего VPN, оставьте опцию выключенной.
-- **macOS.** При включённой опции виджет сначала пробует физическую сеть. Если запрос не проходит, исправленная сборка 1.7.0 пересоздаёт соединение по системному маршруту. При проверке с RedShield первый запрос не прошёл, затем два запроса подряд прошли через ретранслятор. Если связь не восстанавливается, проверьте, какую копию приложения вы открыли.
+- **macOS.** При включённой опции виджет сначала пробует физическую сеть. Если запрос не проходит, виджет пересоздаёт соединение по системному маршруту. При проверке с RedShield первый запрос не прошёл, затем два запроса подряд прошли через ретранслятор. Если связь не восстанавливается, проверьте, какую копию приложения вы открыли.
 - **Windows.** Опция влияет на выбор сети для системных TCP-соединений. Она не исключает весь трафик из VPN. Если связь пропадает только с VPN, попробуйте оба положения переключателя и проверьте правила VPN.
 
 **Как читать статус.** На Android «физическая сеть» и «системный маршрут» показывают выбор сети телефона. На компьютере **локальная сеть** означает прямой путь внутри локальной сети, **напрямую** — прямое соединение между устройствами, **через ретранслятор** — зашифрованные пакеты проходят через промежуточный сервер Tailscale. Ретранслятор — штатный режим. Статус «напрямую» сам по себе не доказывает, что системный VPN выключен.
@@ -183,13 +183,13 @@ GlucoPulse Link показывает на компьютере последне�
 | Число видно, но нет предупреждений | Проверьте пороги и нажмите **Тест**. Проверьте громкость и устройство вывода звука. На Windows проверьте системные уведомления и режим «Не беспокоить». |
 | После обновления нет новых настроек | Полностью закройте старый виджет, включая значок в трее. Откройте новую копию из постоянной папки. Проверьте, какая копия запускается при входе. |
 
-**Конфиденциальность.** GlucoPulse проверяет аккаунт, адрес, идентификатор устройства и галочку доступа. Телефон отдаёт только последнее значение, время и направление тренда. При ограничениях в Tailscale разрешите соединение от виджета к телефону на TCP `18761` внутри Tailscale. Не открывайте порты на роутере. Секрет xDrip+ для настройки не нужен. При потере компьютера снимите галочку на телефоне и удалите устройство из аккаунта Tailscale. Для обращения за помощью сообщите версии приложений, систему и текст ошибки. Скройте показания, адреса, данные аккаунта и ссылки входа.
+**Конфиденциальность.** GlucoPulse проверяет аккаунт, адрес, идентификатор устройства и галочку доступа. По умолчанию телефон отправляет только последний замер, его время и тренд. Если включить историю, выбранным компьютерам будут доступны до 350 замеров за последние сутки. При ограничениях в Tailscale разрешите соединение от виджета к телефону на TCP `18761` внутри Tailscale. Не открывайте порты на роутере. Секрет xDrip+ для настройки не нужен. При потере компьютера снимите галочку на телефоне и удалите устройство из аккаунта Tailscale. Для обращения за помощью сообщите версии приложений, систему и текст ошибки. Скройте показания, адреса, данные аккаунта и ссылки входа.
 
 <a name="ru-update"></a>
 
 ### 8. Обновление с предыдущей версии
 
-Если вы уже установили тестовую сборку 1.7.0, скачайте файлы выпуска вручную. Приложение сравнивает номера версий и не предложит обновление с тем же номером.
+Если вы уже установили тестовую сборку 1.8.0, скачайте файлы выпуска вручную. Приложение сравнивает номера версий и не предложит обновление с тем же номером.
 
 При запуске GlucoPulse проверяет [последний стабильный выпуск](https://github.com/BearRocker/GlucoPulse/releases/latest) на GitHub. Успешный результат сохраняется на сутки. Проверка повторяется, пока работает виджет, открыто приложение Android или включена передача на телефоне. GitHub получает обычный сетевой запрос без показаний и адресов привязанных устройств.
 
@@ -219,11 +219,11 @@ GlucoPulse Link shows the latest xDrip+ glucose reading, measurement time and tr
 
 | Open on | File to choose |
 | --- | --- |
-| Android 8 or later (ARM64) | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Link.apk) |
-| Windows 10 or 11 (x64) | [GlucoPulse-Setup.exe](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe) |
-| macOS 13 or later (Intel or Apple Silicon) | [GlucoPulse-macOS.zip](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-macOS.zip) |
+| Android 8 or later (ARM64) | [GlucoPulse-Link.apk](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-Link.apk) |
+| Windows 10 or 11 (x64) | [GlucoPulse-Setup.exe](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-Setup.exe) |
+| macOS 13 or later (Intel or Apple Silicon) | [GlucoPulse-macOS.dmg](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-macOS.dmg) |
 
-On the [release page](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.7.0), look for the file under **Assets**. Skip the **Source code** downloads.
+On the [release page](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.8.0), look for the file under **Assets**. Skip the **Source code** downloads.
 
 #### Start on your phone
 
@@ -244,8 +244,8 @@ Now [pair your phone and computer](#en-pair). You can skip the Mac instructions.
 
 #### If you use a Mac
 
-1. Double-click **GlucoPulse-macOS.zip** in Downloads. If Safari already extracted it, open the resulting folder.
-2. Drag **GlucoPulse Link** to **Applications**. Open the app from there.
+1. Open **GlucoPulse-macOS.dmg** in Downloads. Quit any running copy of GlucoPulse with **⌘Q**.
+2. Drag **GlucoPulse Link** to **Applications**. Eject the disk in Finder and launch the app from Applications.
 3. Continue to [pairing](#en-pair). If the widget opens in Russian, select **Настройки → Язык → English**.
 
 <details>
@@ -260,7 +260,7 @@ For a trusted Mac copy, after the first launch attempt go to **System Settings �
 <details>
 <summary>I have GlucoPulse-Windows.zip instead of the installer</summary>
 
-To upgrade to 1.7.0, download the [Windows installer](https://github.com/BearRocker/GlucoPulse/releases/download/v1.7.0/GlucoPulse-Setup.exe). The older ZIP contains the portable build. It requires [.NET Desktop Runtime 10.0.x for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Install the runtime, right-click the ZIP, select **Extract All** and open **GlucoPulse.exe** in the extracted folder. If you have the new installer, use it and skip these steps.
+To upgrade to 1.8.0, download the [Windows installer](https://github.com/BearRocker/GlucoPulse/releases/download/v1.8.0/GlucoPulse-Setup.exe). The older ZIP contains the portable build. It requires [.NET Desktop Runtime 10.0.x for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Install the runtime, right-click the ZIP, select **Extract All** and open **GlucoPulse.exe** in the extracted folder. If you have the new installer, use it and skip these steps.
 
 </details>
 
@@ -290,7 +290,7 @@ The examples are fictional. **An IP is a device address.** Copy your own four nu
 <img src="docs/android.png" height="410" alt="Example GlucoPulse screen on Android">
 <img src="docs/settings-en.png" height="410" alt="Desktop widget settings in English">
 
-These examples illustrate the layout. 1.7.0 has additional switches. Use your own addresses and thresholds.
+These examples illustrate the layout. 1.8.0 has additional switches. Use your own addresses and thresholds.
 
 </details>
 
@@ -321,7 +321,7 @@ These examples illustrate the layout. 1.7.0 has additional switches. Use your ow
 | Adjust opacity | Click the reading near the clock, then the sliders icon next to **Open widget**. Choose 30–100% and click the checkmark to hide the slider. Changes save immediately for both widget sizes. |
 
 - A five-minute interval can delay the display of a new reading by almost five minutes even on a healthy connection. It does not change how often the sensor measures.
-- A reading equal to a threshold triggers an alert. If the same warning continues, it can repeat on the next check after 15 minutes. On Mac dismiss the panel manually, or it will be replaced by a new warning or cleared by an in-range reading. Windows uses a tray notification and system sound.
+- A reading equal to a threshold triggers an alert. By default it can repeat on the next check after 15 minutes. Change repeats and quiet hours under **Notifications**. To see the chart, enable **Share up to 24 h with selected PCs** on Android and select **Chart** in the small window near the clock. [Widget and sound settings](docs/1.8.0.md#phone-and-desktop-settings).
 - During a brief outage, the main window can show **Offline · last reading**. The tray displays a dash. The value disappears once the **measurement** is 15 minutes old. Future timestamps are shown with their date and time. Check automatic clock settings on both devices.
 
 <a name="en-idle"></a>
@@ -330,7 +330,7 @@ These examples illustrate the layout. 1.7.0 has additional switches. Use your ow
 
 Sign in on each additional computer and add its own address to the phone. Enter the same **Phone IP** in every widget. You can select multiple addresses under **Computers**. Uncheck an address to suspend access temporarily. Tap **× → Remove** to forget a computer.
 
-**Stop after 20 min without requests** is enabled by default. Android tracks requests from all selected widgets together.
+**Auto-stop** counts requests from all selected computers. Choose 15, 20, 30 or 60 minutes or Never. The table uses the default 20 minutes.
 
 | What happens | What the phone does |
 | --- | --- |
@@ -339,7 +339,7 @@ Sign in on each additional computer and add its own address to the phone. Enter 
 | The phone loses connectivity or Tailscale is reconnecting | Shows **Reconnecting · idle timer paused**. A full 20-minute interval starts after recovery. |
 | All computers sleep, widgets close or a computer VPN blocks requests while the phone remains online | Stops sharing and automatic startup after 20 minutes without requests. Waking a computer alone cannot restart sharing. |
 
-If you see **Stopped after 20 min of inactivity**, tap **Start sharing** on Android, then **Refresh** on the computer. To resume monitoring after overnight sleep without touching the phone, disable the timer and leave sharing on.
+If you see **Stopped due to inactivity**, tap **Start sharing** on Android, then **Refresh** on the computer. To resume monitoring after overnight sleep without touching the phone, disable the timer and leave sharing on.
 
 - Android attempts to resume enabled sharing after reboot. If it does not, open the app and check background activity and startup permissions. After a force stop, open it manually.
 - **Disconnect from Tailscale** on the phone stops sharing with everyone and disables automatic startup. On a computer it pauses only that widget, including after a restart, until you click **Connect to Tailscale**. The account retains the devices.
@@ -351,7 +351,7 @@ If you see **Stopped after 20 min of inactivity**, tap **Start sharing** on Andr
 Start with **Prefer a network without VPN** off. This allows the app to follow the system route, which can include a running VPN. If the connection is unreliable, change the setting on one device at a time and click **Refresh** to check the result.
 
 - **Android.** When a VPN is active, the app can try an available network outside it. Wi-Fi has priority, but mobile data may also be used. Leave the switch off if traffic should follow your VPN policy exclusively.
-- **macOS.** With the switch on, the widget tries the physical network first. If the request fails, the updated 1.7.0 build recreates the connection using the system route. In a RedShield test the first request failed, then two requests succeeded through a relay. If this switch does not happen, check which copy of the app you launched.
+- **macOS.** With the switch on, the widget tries the physical network first. If the request fails, the widget recreates the connection using the system route. In a RedShield test the first request failed, then two requests succeeded through a relay. If this switch does not happen, check which copy of the app you launched.
 - **Windows.** The setting affects network selection for system TCP connections only. Some traffic may still use the VPN. If connectivity fails only with the VPN active, try both switch positions and check the VPN rules.
 
 **Reading the status.** Android’s “physical network” and “system route” describe the phone’s choice of network. On the computer, **local network** indicates a direct local path, **direct** indicates a peer-to-peer connection and **relay** means an intermediate Tailscale server forwards encrypted packets. Relay is a normal operating mode. A direct connection alone does not tell you whether the system VPN is active.
@@ -376,13 +376,13 @@ Start with the phone, then check pairing and finally the widget.
 | Value visible but no alert | Check thresholds and click **Test**. Check sound volume and output device. On Windows check notification permissions and Do Not Disturb. |
 | New settings missing after update | Quit the old widget completely, including its tray icon. Open the new copy from its permanent folder. Check which copy launches at login. |
 
-**Privacy.** GlucoPulse checks the account, address, device identity and access checkbox. The phone returns only the latest value, time and trend direction. With restricted Tailscale access rules, allow the widget to reach the phone on TCP `18761` inside Tailscale. Keep router ports closed. Setup requires no xDrip+ secret. If a computer is lost, uncheck it on the phone and remove it from Tailscale. When requesting help, include app versions, operating system and error text. Hide readings, addresses, account details and sign-in links.
+**Privacy.** GlucoPulse checks the account, address, device identity and access checkbox. By default the phone returns only the latest value, time and trend. Enabling history gives selected computers access to up to 350 readings from the last 24 hours. With restricted Tailscale access rules, allow the widget to reach the phone on TCP `18761` inside Tailscale. Keep router ports closed. Setup requires no xDrip+ secret. If a computer is lost, uncheck it on the phone and remove it from Tailscale. When requesting help, include app versions, operating system and error text. Hide readings, addresses, account details and sign-in links.
 
 <a name="en-update"></a>
 
 ### 8. Updating from a previous version
 
-If you installed an early build numbered 1.7.0, download the final files manually. The update checker only offers higher version numbers.
+If you installed an early build numbered 1.8.0, download the final files manually. The update checker only offers higher version numbers.
 
 At startup, GlucoPulse checks the [latest stable release](https://github.com/BearRocker/GlucoPulse/releases/latest) on GitHub. Successful checks are cached for 24 hours. Checks continue while the widget runs, the Android app is open or phone sharing is active. The GitHub request contains no readings or paired device addresses.
 

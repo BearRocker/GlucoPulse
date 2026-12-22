@@ -1,3 +1,29 @@
+# GlucoPulse Link 1.8.0
+
+## Русский
+
+Обновите приложение на телефоне и компьютере. Если у вас уже установлена предварительная версия 1.8.0, скачайте финальную сборку вручную.
+
+- **Windows и macOS** — три режима виджета, график за 1, 3, 6, 12 или 24 часа, разница с предыдущим замером и привязка к краям после отпускания мыши.
+- **Уведомления** — предупреждения по двойным стрелкам xDrip+, отсрочка, настраиваемые повторы, звуки WAV и расписание тишины. При низком и высоком сахаре громкость сохраняется.
+- **Android** — переименование компьютеров, время последнего запроса для каждого устройства, плитка в шторке и автоотключение через 15, 20, 30, 60 минут или «Никогда».
+- **Диагностика** — журнал событий и экспорт без показаний и адресов устройств.
+- **macOS** — откройте DMG, перетащите приложение в «Программы» и извлеките диск.
+
+Для графика включите «История за 24 ч для выбранных ПК» на Android. История и резервный источник выключены по умолчанию. Включение Content Provider в xDrip+ может дать другим приложениям на телефоне доступ к данным. Не разрешайте запись. Оставьте оповещения xDrip+ включёнными.
+
+## English
+
+Update both your phone and computer. If you have an earlier 1.8.0 preview, download the final build manually.
+
+- **Windows and macOS** — three widget modes, a 1, 3, 6, 12 or 24-hour chart, change since the previous reading and edge snapping on release.
+- **Notifications** — optional xDrip+ double-arrow alerts, snooze, configurable repeats, WAV sounds and scheduled quiet hours. Low and high alerts keep their usual volume.
+- **Android** — device names, per-device request times, a Quick Settings tile and auto-stop after 15, 20, 30 or 60 minutes or Never.
+- **Diagnostics** — event logs and export without readings or device addresses.
+- **macOS** — open the DMG, drag GlucoPulse Link to Applications and eject the disk.
+
+For charts, enable “Share up to 24 h with selected PCs” on Android. History and backup are off by default. Enabling the xDrip+ Content Provider may expose data to other local apps. Keep write access off and xDrip+ alerts enabled.
+
 # GlucoPulse Link 1.7.0
 
 ## Русский
