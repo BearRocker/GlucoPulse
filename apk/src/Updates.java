@@ -21,8 +21,8 @@ final class Updates {
 
     static volatile int progress=-1;
 
-    static void install(Activity activity){
-        if(progress>=0 || available.isEmpty())return;
+    static void install(Activity activity,String version){
+        if(progress>=0 || version.isEmpty())return;
         if(!activity.getPackageManager().canRequestPackageInstalls()){
             Intent permission=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:"+activity.getPackageName()));
@@ -30,7 +30,6 @@ final class Updates {
             return;
         }
         Context c=activity.getApplicationContext();
-        String version=available;
         progress=0;
         new Thread(()->{
             File folder=new File(c.getCacheDir(),"updates");

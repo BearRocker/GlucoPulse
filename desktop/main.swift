@@ -189,9 +189,9 @@ final class Model: ObservableObject {
     @Published var pairingStatus=""
     @Published var alerts:[(Date,String)]=[]
     @Published var downloading=false
-    var pairingID=UUID()
     var soundTimer:Timer?
     func requestCode(){
+        pairingImage=nil
         guard let input,!localIP.isEmpty else{pairingStatus="Connect to Tailscale";return}
         pairingStatus="Checking…"
         do{try input.write(contentsOf:Data("QR\n".utf8))}
@@ -219,13 +219,13 @@ final class Model: ObservableObject {
     }
     func openRelease(){
         guard !downloading,!available.isEmpty,let exe=Bundle.main.executableURL else{return}
+        let version=available,local=installed
         let question=NSAlert()
-        question.messageText=tr("Download and install")+" "+available+"?"
+        question.messageText=tr("Download and install")+" "+version+"?"
         question.informativeText=tr("The app will restart after verification.")
         question.addButton(withTitle:tr("Download and install"))
         question.addButton(withTitle:tr("Cancel"))
         guard question.runModal() == .alertFirstButtonReturn else{return}
-        let version=available,local=installed
         downloading=true
         let progress=NSPanel(contentRect:NSRect(x:0,y:0,width:330,height:66),styleMask:.titled,backing:.buffered,defer:false)
         progress.title="GlucoPulse Link "+version
@@ -454,6 +454,7 @@ final class Model: ObservableObject {
     }
     private func recover(){
         guard !paused else{return}
+        phoneInfo=""
         route="Reconnecting…"
         offline=true
         log("Disconnected");wasDisconnected=true
@@ -521,7 +522,11 @@ final class Model: ObservableObject {
     }
     var a = 0.0, b = 0.0
     var target:String?
-    var process:Process?
+    var process:Process? {
+        didSet {
+            if process==nil {pairingImage=nil;pairingStatus="";phoneInfo=""}
+        }
+    }
     var input:FileHandle?
     var pending=false
     var timer: Timer?
@@ -604,7 +609,7 @@ final class Model: ObservableObject {
         guard let l=number(low),let h=number(high),l>0,h>l,h<100,(l*10).rounded()==l*10,(h*10).rounded()==h*10 else {
             error="Use up to one decimal place. The high threshold must be greater than the low threshold.";return
         }
-        if target != ip {samples=[];phoneInfo="";snooze=nil;lastReply=nil}
+        if target != ip {samples=[];phoneInfo="";snooze=nil;lastReply=nil;wasDisconnected=false;route=""}
         a=l;b=h;target=ip
         limits=String(format:"Thresholds   %.1f  –  %.1f   mmol/L",l,h)
         if restoreOnly {return}
@@ -653,19 +658,18 @@ final class Model: ObservableObject {
     func receive(_ line:String){
         if line.hasPrefix("QR "),let data=Data(base64Encoded:String(line.dropFirst(3))){
             pairingImage=NSImage(data:data);pairingStatus="Scan within two minutes"
-            pairingID=UUID();let id=pairingID
-            DispatchQueue.main.asyncAfter(deadline:.now()+120){[weak self] in
-                if self?.pairingID==id{self?.pairingImage=nil;self?.pairingStatus=""}
+            DispatchQueue.main.asyncAfter(deadline:.now()+120){[weak self,weak image=pairingImage] in
+                if let image,self?.pairingImage===image{self?.pairingImage=nil;self?.pairingStatus=""}
             }
             return
         }
-        if line=="QRERR"{pairingStatus="Disconnected";return}
+        if line=="QRERR"{pairingImage=nil;pairingStatus="Disconnected";return}
         if line.hasPrefix("PAIRED "){
             pairingImage=nil;pairingStatus="Phone address filled in. Save to connect."
             ip=String(line.dropFirst(7));editing=true
             return
         }
-        if line.hasPrefix("INFO \(serial) "){metadata(line);return}
+        if pending,line.hasPrefix("INFO \(serial) "){metadata(line);return}
         if line.hasPrefix("LOGIN "),let url=signInURL(String(line.dropFirst(6))){
             login=url;network="Sign in to Tailscale";result=ResultView(name:network,detail:"");return
         }
@@ -678,7 +682,7 @@ final class Model: ObservableObject {
         }
         if line.hasPrefix("ROUTE \(serial) ") {
             let code=String(line.split(separator:" ").last ?? "")
-            trace(["LAN","DIRECT","RELAY"].contains(code) ? code:"unknown path")
+            trace(["WIFI","LAN","DIRECT","RELAY"].contains(code) ? code:"unknown path")
             route=["WIFI":"Wi-Fi · TLS","LAN":"Tailscale · local network","DIRECT":"Tailscale · direct","RELAY":"Tailscale · relay"][code] ?? "Tailscale"
             return
         }
@@ -686,6 +690,7 @@ final class Model: ObservableObject {
         pending=false
         let body=String(line.dropFirst(String(serial).count+1))
         trace(body.hasPrefix("DATA ") ? "response received" : "request failed")
+        if body=="ERR PEER" {phoneInfo=""}
         if body=="ERR OFFLINE" {recover();return}
         cancelRetry()
         route="Tailscale"
@@ -1082,7 +1087,7 @@ struct Options18:View {
                 HStack{
                     Text(model.tr(name=="Rapid rise" ? "Rapid rise / fall (↑↑ ↓↓)":name))
                     Spacer()
-                    Repeat19(model:model,key:key)
+                    if name != "Connection restored"{Repeat19(model:model,key:key)}
                     Button("♫"){model.play(name)}
                     Button("WAV…"){
                         let dialog=NSOpenPanel()
@@ -1569,6 +1574,19 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
 }
 #if TEST
+let transportTest=Model()
+transportTest.process=Process()
+transportTest.pairingImage=NSImage(size:NSSize(width:1,height:1))
+transportTest.pairingStatus="Scan within two minutes"
+transportTest.pending=true
+transportTest.receive("INFO 0 123 67 true 0 WEB false")
+precondition(transportTest.phoneInfo.contains("67%"))
+transportTest.process=nil
+precondition(transportTest.phoneInfo.isEmpty)
+precondition(transportTest.pairingImage==nil && transportTest.pairingStatus.isEmpty)
+transportTest.receive("ROUTE 0 WIFI")
+transportTest.receive("ROUTE 1 RELAY")
+precondition(transportTest.route=="Wi-Fi · TLS")
 for (start,end,expected) in [(0,2,2),(2,5,5),(100,7,0),(500,498,498),(450,490,500),(20,12,12)] {
     precondition(dropCoordinate(CGFloat(start),CGFloat(end),0,500)==CGFloat(expected))
 }

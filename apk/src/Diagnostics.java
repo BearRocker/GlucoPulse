@@ -9,7 +9,7 @@ final class Diagnostics {
     static void log(Context c, Event event){
         SharedPreferences p=c.getSharedPreferences("link",0);
         String entries=recent(c);
-        if(entries.endsWith(" "+event+"\n"))return;
+        if(event!=Event.WARNING && entries.endsWith(" "+event+"\n"))return;
         entries+=System.currentTimeMillis()+" "+event+"\n";
         String[] rows=entries.split("\n");
         if(rows.length>150)entries=entries.substring(entries.indexOf('\n')+1);

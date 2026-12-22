@@ -14,7 +14,8 @@ public partial class Pulse {
 
     bool installing;
     async void InstallUpdate(){
-        if(installing || available=="" || MessageBox.Show(T("Download and install")+" "+available+"?\n"+T("After verification the app closes for installation."),"GlucoPulse",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
+        string version=available;
+        if(installing || version=="" || MessageBox.Show(T("Download and install")+" "+version+"?\n"+T("After verification the app closes for installation."),"GlucoPulse",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
         installing=true;releaseButton.IsEnabled=false;
         try{
             string folder=Path.Combine(Path.GetDirectoryName(options),"updates");
@@ -22,7 +23,7 @@ public partial class Pulse {
             var info=new ProcessStartInfo(ExtractResource("PulseLink.exe")){
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,WorkingDirectory=folder
             };
-            info.ArgumentList.Add("--download");info.ArgumentList.Add(installed);info.ArgumentList.Add(available);
+            info.ArgumentList.Add("--download");info.ArgumentList.Add(installed);info.ArgumentList.Add(version);
             using var child=Process.Start(info);
             bool ready=false;
             while(await child.StandardOutput.ReadLineAsync() is string line){

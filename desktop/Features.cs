@@ -318,14 +318,16 @@ public partial class Pulse {
                 }
             }));
             Right(ActionButton("♫",()=>Play(key)));
-            var intervals=new ComboBox{ItemsSource=new[]{T("Default"),"5","10","15","30","60"},
-                SelectedIndex=Math.Max(0,Array.IndexOf(new[]{0,5,10,15,30,60},prefs.Intervals.GetValueOrDefault(key))),
-                ToolTip=T("Repeat (min)"),Width=105};
-            intervals.SelectionChanged+=(_,_)=>{
-                if(intervals.SelectedIndex<0)return;
-                prefs.Intervals[key]=new[]{0,5,10,15,30,60}[intervals.SelectedIndex];SaveDisplay();
-            };
-            DockPanel.SetDock(intervals,Dock.Right);row.Children.Add(intervals);
+            if(key!="Connection restored"){
+                var intervals=new ComboBox{ItemsSource=new[]{T("Default"),"5","10","15","30","60"},
+                    SelectedIndex=Math.Max(0,Array.IndexOf(new[]{0,5,10,15,30,60},prefs.Intervals.GetValueOrDefault(key))),
+                    ToolTip=T("Repeat (min)"),Width=105};
+                intervals.SelectionChanged+=(_,_)=>{
+                    if(intervals.SelectedIndex<0)return;
+                    prefs.Intervals[key]=new[]{0,5,10,15,30,60}[intervals.SelectedIndex];SaveDisplay();
+                };
+                DockPanel.SetDock(intervals,Dock.Right);row.Children.Add(intervals);
+            }
             row.Children.Add(new TextBlock{Text=T(key),TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});
             stack.Children.Add(row);
         }

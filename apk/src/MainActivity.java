@@ -372,10 +372,12 @@ public final class MainActivity extends Activity {
             renderUpdates();
         });
         release=button(updates,"",true,v->{
-            new AlertDialog.Builder(this).setTitle("GlucoPulse "+Updates.available)
+            String version=Updates.available;
+            if(version.isEmpty())return;
+            new AlertDialog.Builder(this).setTitle("GlucoPulse "+version)
                 .setMessage(tr("Download and verify the update? Android will ask you to confirm installation. If prompted, allow installs and tap again.",
                 "Скачать и проверить обновление? Android попросит подтвердить установку. Если потребуется разрешение, выдайте его и повторите нажатие."))
-                .setPositiveButton(android.R.string.ok,(d,w)->Updates.install(this))
+                .setPositiveButton(android.R.string.ok,(d,w)->Updates.install(this,version))
                 .setNegativeButton(android.R.string.cancel,null).show();
         });
         label(root,getString(R.string.background),13,SOFT,false,10);

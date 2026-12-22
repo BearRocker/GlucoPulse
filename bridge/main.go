@@ -300,6 +300,24 @@ func main() {
 		os.Exit(1)
 	}
 }
+func readCommands(input io.Reader, commands chan<- string) {
+	sc := bufio.NewScanner(input)
+	for sc.Scan() {
+		commands <- sc.Text()
+	}
+}
+
+func writeResult(out io.Writer, tag string, data []byte, status string, wifi bool) {
+	if status != "" {
+		fmt.Fprintln(out, tag, "ERR", status)
+	} else {
+		fmt.Fprintln(out, tag, "DATA", string(data))
+	}
+	if wifi {
+		fmt.Fprintln(out, "ROUTE", tag, "WIFI")
+	}
+}
+
 func run() error {
 	phone := runtime.GOOS == "android"
 	name := "glucopulse-desktop"
@@ -321,13 +339,7 @@ func run() error {
 	commands := make(chan string, 1)
 	if !phone {
 		go func() {
-			sc := bufio.NewScanner(os.Stdin)
-			for sc.Scan() {
-				select {
-				case commands <- sc.Text():
-				default:
-				}
-			}
+			readCommands(os.Stdin, commands)
 			os.Exit(0)
 		}()
 	}
@@ -399,25 +411,20 @@ func run() error {
 			fmt.Println(tag, "ERR OFFLINE")
 			continue
 		}
-		if peer(st, ip) == "" {
+		id := peer(st, ip)
+		if id == "" {
 			fmt.Println(tag, "ERR PEER")
 			continue
 		}
 		start := time.Now()
-		data, status, wifi, info := link.fetch(c, ip, peer(st, ip), mode == "AUTO")
+		data, status, wifi, info := link.fetch(c, ip, id, mode == "AUTO")
 		if validInfo.MatchString(info) {
 			fmt.Println("INFO", tag, time.Since(start).Milliseconds(), info)
 		} else {
 			fmt.Println("INFO", tag, time.Since(start).Milliseconds(), "-1 false 0 UNKNOWN false")
 		}
-		if status != "" {
-			fmt.Println(tag, "ERR", status)
-		} else {
-			fmt.Println(tag, "DATA", string(data))
-			if wifi {
-				fmt.Println("ROUTE", tag, "WIFI")
-				continue
-			}
+		writeResult(os.Stdout, tag, data, status, wifi)
+		if !wifi && status != "OFFLINE" {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			current, err := lc.Status(ctx)
 			cancel()

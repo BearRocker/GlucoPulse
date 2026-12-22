@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -184,5 +185,27 @@ func TestRoutePreference(t *testing.T) {
 	}
 	if route(nil, "100.90.10.1") != "UNKNOWN" {
 		t.Fatal("unknown route")
+	}
+}
+
+func TestDesktopProtocol(t *testing.T) {
+	const input = "1 100.64.0.1 AUTO\nQR\n2 100.64.0.2 TS\n"
+	commands := make(chan string, 1)
+	go func() {
+		readCommands(strings.NewReader(input), commands)
+		close(commands)
+	}()
+	var got strings.Builder
+	for command := range commands {
+		fmt.Fprintln(&got, command)
+	}
+	if got.String() != input {
+		t.Fatalf("commands lost or reordered: %q", got.String())
+	}
+	got.Reset()
+	writeResult(&got, "1", nil, "SOURCE", true)
+	writeResult(&got, "2", []byte("[]"), "", false)
+	if got.String() != "1 ERR SOURCE\nROUTE 1 WIFI\n2 DATA []\n" {
+		t.Fatalf("wrong route after source error: %q", got.String())
 	}
 }

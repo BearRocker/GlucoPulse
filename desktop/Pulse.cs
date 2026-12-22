@@ -182,7 +182,7 @@ public partial class Pulse : Window {
     }
     void Recover(){
         if(closed || paused) return;
-        lost=true;Record("Disconnected");
+        deviceInfo.Text="";lost=true;Record("Disconnected");
         interrupted=true;
         Caption(route,"Reconnecting…");
         if(url!=null && last!="Stale reading"){
@@ -226,6 +226,8 @@ public partial class Pulse : Window {
         generation++;
         busy=false;
         var old=link;
+        ClearCode();
+        deviceInfo.Text="";
         link=null;
         local=null;
         auth=null;
@@ -313,6 +315,7 @@ public partial class Pulse : Window {
         SaveOptions();
     }
     void Offline(){
+        ClearCode();
         deviceInfo.Text="";samples=Array.Empty<Reading>();notice?.Close();snoozed=null;lost=false;
         local=null;auth=null;last="";normal=false;
         Caption(login,"Tailscale");
@@ -359,6 +362,7 @@ public partial class Pulse : Window {
         automatic.Click+=(_,_)=>{prefs.AutoWifi=automatic.IsChecked==true;SaveDisplay();Poll();};
         qrButton.Click+=async (_,_)=>{
             if(link==null || local==null){Caption(error,"Connect to Tailscale");return;}
+            ClearCode();
             try{await link.StandardInput.WriteLineAsync("QR");}
             catch{Caption(error,"Disconnected");}
         };
@@ -493,8 +497,14 @@ public partial class Pulse : Window {
         try{Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllLines(path,new[]{ip,low.Text,high.Text});}
         catch{Caption(error,"Could not save settings");return;}
         Caption(error,local==null?"Connecting to Tailscale…":"This PC   "+local+"\nEnter this address in the Android app.");
-        ageTimer.Stop();Caption(value,"—");UpdateTray();
-        if(ip!=url){deviceInfo.Text="";samples=Array.Empty<Reading>();snoozed=null;lastReply=null;RenderChart();}
+        ageTimer.Stop();Caption(value,"—");
+        if(ip!=url){
+            notice?.Close();snoozed=null;lost=false;
+            deviceInfo.Text="";lastReply=null;
+            if(url!=null){Caption(route,"");Caption(status,"Refreshing…");Caption(age,"");}
+            samples=Array.Empty<Reading>();RenderChart();
+        }
+        UpdateTray();
         CancelRetry();url=ip;lower=a;upper=b;
         Caption(limits,$"Thresholds   {a:F1}  –  {b:F1}   mmol/L");
         generation++;busy=false;last="";Open(false);
@@ -573,12 +583,13 @@ public partial class Pulse : Window {
                     Caption(error,"Scan within two minutes");
                     HideCodeLater(img);
                 } else if(line=="QRERR"){
+                    ClearCode();
                     Caption(error,"Disconnected");
                 } else if(line.StartsWith("PAIRED ")){
-                    pairImage.Source=null;pairImage.Visibility=Visibility.Collapsed;
+                    ClearCode();
                     host.Text=line.Substring(7);Open(true);
                     Caption(error,"Phone address filled in. Save to connect.");
-                } else if(line.StartsWith("INFO "+generation+" ")){
+                } else if(busy && line.StartsWith("INFO "+generation+" ")){
                     ReadPhoneInfo(line);
                 } else if(line.StartsWith("ROUTE "+generation+" ")){
                     Caption(route,line.Split(' ')[2] switch{
@@ -593,16 +604,18 @@ public partial class Pulse : Window {
         }catch(Exception){}
         finally{current?.Dispose();}
         if(closed||paused||link!=current)return;
+        ClearCode();
         link=null;auth=null;local=null;busy=false;
         Caption(login,"Retry");
         Recover();
     }
+    void ClearCode(){
+        pairImage.Source=null;pairImage.Visibility=Visibility.Collapsed;
+        if(captions.GetValueOrDefault(error)=="Scan within two minutes")Caption(error,"");
+    }
     async void HideCodeLater(System.Windows.Media.ImageSource source){
         await Task.Delay(TimeSpan.FromMinutes(2));
-        if(pairImage.Source==source){
-            pairImage.Source=null;pairImage.Visibility=Visibility.Collapsed;
-            Caption(error,"");
-        }
+        if(pairImage.Source==source)ClearCode();
     }
     void ReadPhoneInfo(string line){
         string[] v=line.Split(' ');
@@ -638,6 +651,7 @@ public partial class Pulse : Window {
     }
     void Receive(string line){
         busy=false;
+        if(line=="ERR PEER")deviceInfo.Text="";
         if(line=="ERR OFFLINE"){Recover();return;}
         CancelRetry();
         if(!line.StartsWith("DATA ")){
@@ -651,11 +665,13 @@ public partial class Pulse : Window {
         }
         try{
             var rows=(Reading[])new DataContractJsonSerializer(typeof(Reading[])).ReadObject(new MemoryStream(Encoding.UTF8.GetBytes(line.Substring(5))));
-                    if(rows==null||rows.Length==0){Display("—","No readings","Check xDrip+");return;}
+                    if(rows==null)throw new FormatException();
+                    if(rows.Length==0){lastReply=DateTime.Now;Display("—","No readings","Check xDrip+");return;}
                     var r=rows[0];if(r==null||r.date<=0||r.sgv<20||r.sgv>1000)throw new FormatException();
                     measured=DateTimeOffset.FromUnixTimeMilliseconds(r.date);
+                    lastReply=DateTime.Now;
                     if(IsStale())return;
-                    samples=rows;lastReply=DateTime.Now;Record("Received");
+                    samples=rows;Record("Received");
                     ageTimer.Start();
                     var n=Math.Round(r.sgv/18.0,1,MidpointRounding.AwayFromZero);
                     var i=Array.IndexOf(new[]{"DoubleDown","SingleDown","FortyFiveDown","Flat","FortyFiveUp","SingleUp","DoubleUp"},r.direction);

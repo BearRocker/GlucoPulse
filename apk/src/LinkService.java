@@ -34,7 +34,16 @@ public final class LinkService extends Service {
     private BackupSource backup;
     private void event(Diagnostics.Event e){Diagnostics.log(this,e);}
     static long snoozeUntil;
+    private final SourceTimer warnings=new SourceTimer();
     private final Runnable warnSource=this::warn;
+    private void scheduleWarning(SharedPreferences p){
+        idle.removeCallbacks(warnSource);
+        if(!p.getBoolean("sourceAlerts",true)){
+            nm.cancel(18);snoozeUntil=0;warnings.reset();
+        }else if(sourceError!=0){
+            idle.postDelayed(warnSource,warnings.delay(SystemClock.elapsedRealtime(),snoozeUntil,p.getInt("sourceRepeat",15)));
+        }
+    }
     private void warn(){
         SharedPreferences p=getSharedPreferences("link",0);
         if(!p.getBoolean("sourceAlerts",true))return;
@@ -56,7 +65,9 @@ public final class LinkService extends Service {
                 .setContentTitle("GlucoPulse · xDrip+").setContentText(warning)
                 .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE))
                 .setSmallIcon(R.drawable.status).setAutoCancel(true).build());
-            idle.postDelayed(warnSource,p.getInt("sourceRepeat",15)*60000L);
+            snoozeUntil=0;
+            warnings.sent(SystemClock.elapsedRealtime());
+            scheduleWarning(p);
         }
     }
     static int sourceError;
@@ -157,8 +168,7 @@ public final class LinkService extends Service {
         }
         if(REFRESH.equals(action)&&running){
             if(!prefs.getBoolean("backup",false))backup.clear();
-            if(!prefs.getBoolean("sourceAlerts",true)){nm.cancel(18);idle.removeCallbacks(warnSource);}
-            else if(sourceError!=0){idle.removeCallbacks(warnSource);idle.postDelayed(warnSource,120000);}
+            scheduleWarning(prefs);
             if (boundNetwork != selectedNetwork()) networkChanged();
             refreshSelection();updateChannel();nm.notify(17,note());return START_STICKY;
         }
@@ -256,10 +266,11 @@ public final class LinkService extends Service {
             }
             boolean fallback=msg.equals("SOURCE_BACKUP");
             if(next!=sourceError || usingBackup!=fallback){
-                if(next!=0 && sourceError==0)idle.postDelayed(warnSource,120000);
+                boolean first=next!=0 && sourceError==0;
                 if(next==0){snoozeUntil=0;idle.removeCallbacks(warnSource);nm.cancel(18);}
                 usingBackup=fallback;
                 sourceError=next;
+                if(first){warnings.reset();scheduleWarning(getSharedPreferences("link",0));}
                 event(fallback?Diagnostics.Event.BACKUP:next==0?Diagnostics.Event.SOURCE_OK:Diagnostics.Event.SOURCE_ERROR);
                 state(text);
             }
