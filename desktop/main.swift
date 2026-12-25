@@ -84,7 +84,123 @@ final class Model: ObservableObject {
         }
         synced=value
     }
-    @Published var stats:[String]=[]
+    static let historyFolder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GlucoPulseLink/readings")
+    @Published var keep=FileManager.default.fileExists(atPath:Model.historyFolder.path)
+    @Published var archive=[Reading]()
+    @Published var archiveFailed=false
+    @Published var summaries=[String]()
+    @Published var days=0
+    var graph:[Reading]{keep && !archive.isEmpty ? archive:samples}
+    var stats:[String]{
+        guard summaries.indices.contains(days) else{return []}
+        return summaries[days].split(separator:" ").map(String.init)
+    }
+    func saveHistory(_ enabled:Bool){
+        let dir=Self.historyFolder
+        do{
+            if enabled{
+                try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+            }else{
+                let question=NSAlert()
+                question.messageText=tr("Stop saving and delete local readings?")
+                question.addButton(withTitle:tr("Delete"))
+                question.addButton(withTitle:tr("Cancel"))
+                guard question.runModal() == .alertFirstButtonReturn else{return}
+                let file=dir.appendingPathComponent("chart.json")
+                if FileManager.default.fileExists(atPath:file.path){try FileManager.default.removeItem(at:file)}
+                if rmdir(dir.path) != 0 && errno != ENOENT {throw CocoaError(.fileWriteUnknown)}
+            }
+            keep=enabled;archive=[];summaries=[];days=0;archiveFailed=false
+            poll()
+        }catch{NSAlert(error:error).runModal()}
+    }
+    @Published var outline=UserDefaults.standard.bool(forKey:"outline11"){
+        didSet{UserDefaults.standard.set(outline,forKey:"outline11")}
+    }
+    @Published var syncPause=UserDefaults.standard.bool(forKey:"syncPause11"){
+        didSet{
+            UserDefaults.standard.set(syncPause,forKey:"syncPause11")
+            if remotePause{snooze=nil;notified = .distantPast}
+            pauseAction="";remotePause=false;poll()
+        }
+    }
+    static let pauseNames=["low":"Low glucose","high":"High glucose","rise":"Rapid rise","fall":"Rapid fall","stale":"Stale reading","empty":"No readings","source":"No reading"]
+    var pauseAction="",sentPause="",ignoredPause="",incomingPause=""
+    var remotePause=false
+    @Published var pauseAvailable=false
+    func pauseToken(_ name:String,_ date:Date)->String{
+        guard let code=Self.pauseNames.first(where:{$0.value==name})?.key else{return ""}
+        return code+":"+String(Int(date.timeIntervalSince1970))
+    }
+    func pauseRequest()->String{
+        sentPause=pauseAction
+        return syncPause ? (sentPause.isEmpty ? "?":sentPause):"-"
+    }
+    func receivePause(_ value:String){
+        guard syncPause,pauseAction==sentPause else{return}
+        pauseAvailable=value != "unavailable"
+        if !pauseAvailable{if remotePause{incomingPause="none"};return}
+        if value==sentPause || sentPause.hasPrefix("!"){pauseAction=""}
+        if let pause=snooze,pauseToken(pause.0,pause.1)==value{remotePause=true}
+        incomingPause=value
+    }
+    func syncEvent(_ event:String){
+        let token=incomingPause
+        incomingPause=""
+        if let pause=snooze,pause.0 != event{
+            ignoredPause=pauseToken(pause.0,pause.1)
+            if pauseAction==ignoredPause{pauseAction=""}
+            snooze=nil;remotePause=false
+        }
+        guard syncPause,!token.isEmpty else{return}
+        if token != "none",let code=token.split(separator:":").first,Self.pauseNames[String(code)] != event{
+            ignoredPause=token
+            return
+        }
+        if token=="none" {
+            if remotePause{snooze=nil;remotePause=false;notified = .distantPast}
+            return
+        }
+        let parts=token.split(separator:":")
+        guard parts.count==2,Self.pauseNames[String(parts[0])]==event,token != ignoredPause,
+              let seconds=Double(parts[1]),snooze==nil || remotePause else{return}
+        let deadline=Date(timeIntervalSince1970:seconds)
+        guard deadline.timeIntervalSinceNow>0,deadline.timeIntervalSinceNow<=1800 else{return}
+        snooze=(event,deadline);remotePause=true
+        if alertTitle==event && !testVisible{dismiss()}
+    }
+    func postpone(_ name:String,_ minutes:Int){
+        let end=Date().addingTimeInterval(Double(minutes*60))
+        snooze=(name,end);remotePause=false;dismiss()
+        if syncPause{pauseAction=pauseToken(name,end);poll()}
+    }
+    @Published var phoneLine=""
+    @Published var sourceState=""
+    @Published var diagnostic=false
+    func runChecks(){
+        diagnostic=true
+        if target != nil && !paused{poll()}
+    }
+    var checks:String{
+        let ready = !paused && !localIP.isEmpty
+        let message = pending ? "Checking…" : result.name
+        let phone = target==nil ? "Connect your phone":(sourceState=="DENIED" ? "Check desktop pairing":message)
+        let hint=target==nil || !ready || pending ? "" : (result.value=="—" ? tr(result.detail):"")
+        return ["1. Tailscale · "+tr(ready ? "Connected":network),
+                "2. "+tr("Phone")+" · "+tr(phone),
+                "3. "+tr("Desktop access")+" · "+tr(sourceState=="DENIED" ? "Check desktop pairing":(ready && ["WEB","BACKUP","EMPTY","ERROR"].contains(sourceState) ? "Allowed":"—")),
+                "4. Wi-Fi · "+tr(route.isEmpty ? "—":route),
+                "5. xDrip+ · "+tr(sourceState.isEmpty ? "—":sourceState),hint].joined(separator:"\n")
+    }
+    static let testEvents=["Low glucose","High glucose","Rapid rise","Rapid fall","Stale reading","Disconnected","Connection restored","No readings","No reading","Invalid data","Phone battery low","Sensor ends within 24 h","Sensor end date reached"]
+    func tint(_ name:String)->Color{
+        switch name{
+        case "Low glucose","Rapid fall":return color(lowColor)
+        case "High glucose","Rapid rise":return color(highColor)
+        case "In range","Connection restored":return mint
+        default:return light ? .brown:.orange
+        }
+    }
     @Published var reminders=UserDefaults.standard.bool(forKey:"phoneReminders"){
         didSet{UserDefaults.standard.set(reminders,forKey:"phoneReminders");warned=[]}
     }
@@ -212,6 +328,7 @@ final class Model: ObservableObject {
         }
     }
     @Published var available=""
+    var releaseNotes=""
     @Published var updateState=""
     @Published var checking=false
     @Published var dailyUpdates=UserDefaults.standard.object(forKey:"dailyUpdates") as? Bool ?? true {
@@ -228,7 +345,7 @@ final class Model: ObservableObject {
     @Published var automatic=UserDefaults.standard.object(forKey:"auto19") as? Bool ?? true {
         didSet{UserDefaults.standard.set(automatic,forKey:"auto19");poll()}
     }
-    @Published var phoneInfo=""
+    @Published var phoneInfo=""{didSet{if phoneInfo.isEmpty{phoneLine="";sourceState="";pauseAvailable=false}}}
     @Published var pairingImage:NSImage?
     @Published var pairingStatus=""
     @Published var alerts:[(Date,String)]=[]
@@ -257,6 +374,14 @@ final class Model: ObservableObject {
             warnings.append(expiry<=Date().timeIntervalSince1970 ? "Sensor end date reached":"Sensor ends within 24 h")
         }
         if v[6] != "UNKNOWN"{warned.formIntersection(warnings)}
+        sourceState=v[6]
+        var items=["\(ms) "+tr("ms")]
+        if battery>=0{items.append("\(battery)%"+(v[4]=="true" ? " ⚡":""))}
+        if expiry>0{
+            let end=Date(timeIntervalSince1970:expiry)
+            items.append(tr("Sensor")+" "+end.formatted(.relative(presentation:.numeric)))
+        }
+        phoneLine=items.joined(separator:" · ")
         phoneInfo=text
     }
     func repeatDelay(_ event:String)->Double{
@@ -264,7 +389,11 @@ final class Model: ObservableObject {
         return n>0 ? Double(n*60):repeatSeconds
     }
     func resumeAlert(){
-        snooze=nil;notified = .distantPast
+        if let pause=snooze,syncPause{
+            ignoredPause=pauseToken(pause.0,pause.1)
+            if !ignoredPause.isEmpty{pauseAction="!"+ignoredPause}
+        }
+        remotePause=false;snooze=nil;notified = .distantPast
         if offline{recover()}else{poll()}
     }
     func openRelease(){
@@ -273,6 +402,14 @@ final class Model: ObservableObject {
         let question=NSAlert()
         question.messageText=tr("Download and install")+" "+version+"?"
         question.informativeText=tr("The app will restart after verification.")
+        if !releaseNotes.isEmpty{
+            let scroll=NSScrollView(frame:NSRect(x:0,y:0,width:350,height:180))
+            let text=NSTextView(frame:scroll.bounds)
+            text.isEditable=false;text.string=releaseNotes;text.font = .systemFont(ofSize:13)
+            text.isVerticallyResizable=true;text.textContainer?.widthTracksTextView=true
+            scroll.documentView=text;scroll.hasVerticalScroller=true
+            question.accessoryView=scroll
+        }
         question.addButton(withTitle:tr("Download and install"))
         question.addButton(withTitle:tr("Cancel"))
         guard question.runModal() == .alertFirstButtonReturn else{return}
@@ -333,8 +470,8 @@ final class Model: ObservableObject {
                 DispatchQueue.global().asyncAfter(deadline:.now()+15){[weak child] in
                     if let child,child.isRunning{child.terminate()}
                 }
-                child.waitUntilExit()
                 let data=pipe.fileHandleForReading.readDataToEndOfFile()
+                child.waitUntilExit()
                 if child.terminationStatus==0 {
                     result=String(decoding:data,as:UTF8.self).trimmingCharacters(in:.newlines)
                 }
@@ -343,15 +480,18 @@ final class Model: ObservableObject {
             DispatchQueue.main.async{self.receiveUpdate(response)}
         }
     }
-    func receiveUpdate(_ response:String){
+    func receiveUpdate(_ output:String){
+        let parts=output.components(separatedBy:"\t")
+        let response=parts[0]
         checking=false
         if response=="CURRENT" {
             available=""
             updateState="No newer release"
         } else if response.wholeMatch(of:#/UPDATE [0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-beta\.[1-9][0-9]{0,5})?/#) != nil {
+            releaseNotes=parts.count==2 ? (Data(base64Encoded:parts[1]).map{String(decoding:$0,as:UTF8.self)} ?? ""):""
             available=String(response.dropFirst(7))
             updateState=""
-        } else {updateState="Check failed"}
+        } else {updateState=response=="LIMIT" ? "GitHub limit. Retry in an hour.":"Check failed"}
     }
 
     @Published var light=UserDefaults.standard.bool(forKey:"light"){
@@ -543,7 +683,7 @@ final class Model: ObservableObject {
         }
     }
     func disconnect(){
-        synced="";samples=[];phoneInfo="";snooze=nil;wasDisconnected=false
+        archive=[];summaries=[];pauseAction="";remotePause=false;synced="";samples=[];phoneInfo="";snooze=nil;wasDisconnected=false
         cancelRetry();networkChange?.invalidate();route=""
         paused=true
         UserDefaults.standard.set(true,forKey:"tailscalePaused")
@@ -614,6 +754,7 @@ final class Model: ObservableObject {
         popup?.orderOut(nil);popup=nil;testVisible=false
     }
     func alert(_ name:String,_ info:String,test:Bool=false,sound:Bool=true){
+        if test && popup != nil && !testVisible {popup?.orderFrontRegardless();return}
         if !test,let snooze,snooze.0==name && snooze.1>Date(){return}
         #if !UITEST
         if sound {
@@ -621,7 +762,6 @@ final class Model: ObservableObject {
             play(name)
         }
         #endif
-        if test && popup != nil && !testVisible {popup?.orderFrontRegardless();return}
         alertTitle=name;alertBody=info
         testVisible=test
         let panel = popup ?? NSPanel(contentRect:NSRect(x:0,y:0,width:375,height:126),
@@ -639,15 +779,14 @@ final class Model: ObservableObject {
                     Menu(tr("Snooze")){
                         ForEach([5,10,15,30],id:\.self){ n in
                             Button("\(n) "+self.tr("min")){[weak self] in
-                                self?.snooze=(name,Date().addingTimeInterval(Double(n*60)))
-                                self?.dismiss()
+                                self?.postpone(name,n)
                             }
                         }
                     }.fixedSize()
                 }
                 Button(tr("Dismiss")){[weak self] in self?.dismiss()}.buttonStyle(.bordered)
             }
-            Text(tr(name)).font(.title2.bold()).frame(maxWidth:.infinity,alignment:.leading).overlay(DragArea())
+            Text(tr(name)).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.65).foregroundColor(tint(name)).frame(maxWidth:.infinity,alignment:.leading).overlay(DragArea())
             Text(tr(info)).lineLimit(2)
         }.foregroundColor(.primary).padding().frame(width:375,height:126,alignment:.leading).background(bg).environment(\.colorScheme,light ? .light:.dark))
         content.sizingOptions=[]
@@ -666,7 +805,10 @@ final class Model: ObservableObject {
         guard let l=number(low),let h=number(high),l>0,h>l,h<100,(l*10).rounded()==l*10,(h*10).rounded()==h*10 else {
             error="Use up to one decimal place. The high threshold must be greater than the low threshold.";return
         }
-        if target != ip {synced="";warned=[];samples=[];phoneInfo="";snooze=nil;lastReply=nil;wasDisconnected=false;route=""}
+        if target != ip {
+            archive=[];summaries=[];pauseAction="";ignoredPause="";remotePause=false
+            synced="";warned=[];samples=[];phoneInfo="";snooze=nil;lastReply=nil;wasDisconnected=false;route=""
+        }
         a=l;b=h;target=ip
         limits=String(format:"Thresholds   %.1f  –  %.1f   mmol/L",l,h)
         if restoreOnly {return}
@@ -727,8 +869,14 @@ final class Model: ObservableObject {
             return
         }
         if pending,line.hasPrefix("WIDGET \(serial) "){applyWidget(String(line.split(separator:" ").last ?? ""));return}
-        if pending,line.hasPrefix("STATS \(serial) "){
-            stats=line.split(separator:" ").dropFirst(2).map(String.init)
+        if pending,line.hasPrefix("PAUSE \(serial) "){receivePause(String(line.split(separator:" ").last ?? ""));return}
+        if keep,line.hasPrefix("ARCHIVE \(serial) "){
+            let rows=try? JSONDecoder().decode([Reading].self,from:Data(line.dropFirst("ARCHIVE \(serial) ".count).utf8))
+            archiveFailed=rows==nil;archive=rows ?? []
+            return
+        }
+        if line.hasPrefix("STATS \(serial) "){
+            summaries=String(line.dropFirst("STATS \(serial) ".count)).components(separatedBy:"|")
             return
         }
         if pending,line.hasPrefix("INFO \(serial) "){metadata(line);return}
@@ -752,7 +900,10 @@ final class Model: ObservableObject {
         pending=false
         let body=String(line.dropFirst(String(serial).count+1))
         trace(body.hasPrefix("DATA ") ? "response received" : "request failed")
-        if body=="ERR PEER" {phoneInfo=""}
+        if body=="ERR PEER" || body=="ERR DENIED" {
+            phoneInfo="";archive=[];summaries=[]
+            if body=="ERR DENIED"{sourceState="DENIED"}
+        }
         if body=="ERR OFFLINE" {recover();return}
         cancelRetry()
         route="Tailscale"
@@ -760,7 +911,7 @@ final class Model: ObservableObject {
         if body.hasPrefix("DATA "){
             let data=Data(body.dropFirst(5).utf8)
             accept(data)
-            if samples.count<2{stats=[]}
+            if samples.count<2 && !keep{summaries=[]}
             remind()
             if result.value != "—" {
                 // Keep the age accurate without making extra requests to the phone.
@@ -791,9 +942,9 @@ final class Model: ObservableObject {
             return
         }
         retry?.invalidate();retry=nil
-        serial+=1;let id=serial;pending=true;warnings=[]
+        serial+=1;let id=serial;pending=true;warnings=[];incomingPause=""
         if !offline && result.value=="—"{result=ResultView(name:"Refreshing…",detail:"Tailscale")}
-        do{try input.write(contentsOf:Data("\(id) \(ip) \(automatic ? "AUTO":"TS") \(Int((a*10).rounded())) \(Int((b*10).rounded())) \(widgetRequest())\n".utf8))}
+        do{try input.write(contentsOf:Data("\(id) \(ip) \(automatic ? "AUTO":"TS") \(Int((a*10).rounded())) \(Int((b*10).rounded())) \(keep ? "keep":"live") \(pauseRequest()) \(widgetRequest())\n".utf8))}
         catch{pending=false;process?.terminate();recover();return}
         DispatchQueue.main.asyncAfter(deadline:.now()+17){
             if self.pending && self.serial==id{
@@ -810,7 +961,7 @@ final class Model: ObservableObject {
             if samples.first?.direction=="DoubleDown"{event="Rapid fall"}
             if samples.first?.direction=="DoubleUp"{event="Rapid rise"}
         }
-        if event != snooze?.0 {snooze=nil}
+        syncEvent(event)
         if r.value=="—"{log(r.name);samples=[]}
         if r.normal && event==r.name {
             if !testVisible {dismiss()}
@@ -883,7 +1034,7 @@ struct Widget:View {
                                         m.checkUpdates(manual:true)
                                     }.disabled(m.checking)
                                 }
-                            }.padding(16).frame(width:300)
+                            }.padding(16).frame(width:340)
                         }
                 } else {
                     Toggle(m.tr("Always on top"),isOn:$m.pin)
@@ -917,7 +1068,7 @@ struct Widget:View {
                         Spacer()
                     }
                     Button("♫"){m.options()}.help(m.tr("Alerts & diagnostics"))
-                    Button(m.tr("Test")){m.alert("Test alert","Checking sound and notifications",test:true)}
+                    TestMenu(model:m)
                 }
             } else {
                 HStack {
@@ -1018,6 +1169,17 @@ func soundKey(_ name:String)->String {
     case "Rapid fall","Rapid rise":return "trend18"
     case "Connection restored":return "online18"
     default:return "other18"
+    }
+}
+
+struct TestMenu:View{
+    @ObservedObject var model:Model
+    var body:some View{
+        Menu(model.tr("Test")){
+            ForEach(Model.testEvents,id:\.self){name in
+                Button(model.tr(name)){model.alert(name,"Test alert",test:true)}
+            }
+        }.fixedSize().help(model.tr("Test alert"))
     }
 }
 
@@ -1127,6 +1289,9 @@ struct Options18:View {
             }
             Divider()
             Text(model.tr("Notifications")).font(.headline)
+            Toggle(model.tr("Sync snoozes via phone"),isOn:$model.syncPause)
+            if model.syncPause{Text(model.tr(model.pauseAvailable ? "Snooze sync active":"Allow snooze sync on Android")).font(.caption)}
+            TestMenu(model:model)
             Picker(model.tr("Repeat (min)"),selection:$interval){
                 ForEach([5,10,15,30,60],id:\.self){ Text(String($0)) }
             }.pickerStyle(.segmented)
@@ -1173,6 +1338,8 @@ struct Options18:View {
             }
             Divider()
             Text(model.tr("Diagnostics")).font(.headline)
+            Button(model.tr("Run connection checks")){model.runChecks()}.disabled(model.pending)
+            if model.diagnostic{Text(model.checks).font(.callout)}
             Text(model.tr(model.route)+" · "+model.tr(model.result.name))
             if let date=model.lastReply{Text(model.tr("Last response")+" · "+date.formatted())}
             ScrollView{Text(report).font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)}
@@ -1200,7 +1367,11 @@ struct WidgetOptions:View {
             ForEach(0..<3,id:\.self){i in Text(model.tr(["Classic","Ocean","Plum"][i]))}
         }.pickerStyle(.segmented)
         Toggle(model.tr("Hide change since last reading"),isOn:$model.hideDelta)
-        Toggle(model.tr("Hide 24 h statistics"),isOn:$model.hideStats)
+        Toggle(model.tr("Color border by status"),isOn:$model.outline)
+        Toggle(model.tr("Save 30 days locally"),isOn:Binding(get:{model.keep},set:{model.saveHistory($0)}))
+        Text(model.tr("Readings are saved in your user cache. Turning this off deletes the archive.")).font(.caption)
+        if model.archiveFailed{Text(model.tr("Could not save history")).foregroundColor(.orange)}
+        Toggle(model.tr("Hide statistics"),isOn:$model.hideStats)
         Toggle(model.tr("Sync widget via phone"),isOn:$model.syncWidget)
         if model.syncWidget {
             Text(model.tr(model.synced==model.profile ? "Widget synced":"Waiting for widget sync")).font(.caption)
@@ -1208,62 +1379,121 @@ struct WidgetOptions:View {
     }
 }
 
+struct ChartInput:NSViewRepresentable{
+    var scroll:(Double,Double)->Void
+    var drag:(Double)->Void
+    final class Surface:NSView{
+        var parent:ChartInput?
+        override func scrollWheel(with event:NSEvent){
+            if abs(event.scrollingDeltaX)>abs(event.scrollingDeltaY){parent?.drag(event.scrollingDeltaX)}
+            else{parent?.scroll(event.scrollingDeltaY,convert(event.locationInWindow,from:nil).x/bounds.width)}
+        }
+        override func mouseDown(with event:NSEvent){}
+        override func mouseDragged(with event:NSEvent){parent?.drag(event.deltaX)}
+    }
+    func makeNSView(context:Context)->Surface{Surface()}
+    func updateNSView(_ view:Surface,context:Context){view.parent=self}
+}
+
 struct History18:View {
     @ObservedObject var model:Model
+    var compact=false
     @State var hover:CGFloat?
+    @State private var offset=0.0
+    @State private var scale=1.0
+    var period:Double{Double(model.days==0 ? model.hours:[0,72,168,336,720][model.days])*3600}
+    func zoom(_ factor:Double,_ x:Double){
+        let old=period/scale
+        scale=min(period/900,max(1,scale*factor))
+        offset=min(period-period/scale,max(0,offset+(old-period/scale)*(1-x)))
+    }
     var body:some View {
-        let span=Double(model.hours)*3600
-        let now=Date().timeIntervalSince1970
-        let rows=model.samples.filter{let t=Double($0.date)/1000;return t>=now-span && t<=now}
-        let selected=hover.flatMap{nearest(rows,now-span*(1-$0/248))}
-        let top=max(model.b+1,Double(rows.map{$0.sgv}.max() ?? 0)/18+1)
+        let span=compact ? 10800:period/scale
+        let now=Date().timeIntervalSince1970-offset
+        let rows=model.graph.filter{let t=Double($0.date)/1000;return t>=now-span && t<=now}
+        let selected=hover.flatMap{nearest(rows,now-span*(1-$0/248),max(300,span/496))}
         VStack(spacing:5){
-            Picker("",selection:$model.hours){
-                ForEach([1,3,6,12,24],id:\.self){Text("\($0)"+model.tr("h"))}
-            }.labelsHidden().pickerStyle(.segmented)
-            if rows.count<2{
-                Text(model.tr("Enable history on Android or wait for readings")).font(.caption).frame(height:100)
-            }else{
-                Canvas {ctx,size in
-                    let y:(Double)->Double={size.height*(1-$0/top)}
-                    let band=CGRect(x:0,y:y(model.b),width:size.width,height:y(model.a)-y(model.b))
-                    ctx.fill(Path(band),with:.color(model.mint.opacity(0.13)))
-                    var prev:CGPoint?
-                    var stamp:Int64=0
-                    for row in rows{
-                        let point=CGPoint(x:size.width*(1+(Double(row.date)/1000-now)/span),y:y(Double(row.sgv)/18))
-                        if let prev,stamp-row.date<=600000{
-                            var line=Path();line.move(to:prev);line.addLine(to:point)
-                            ctx.stroke(line,with:.color(model.mint),lineWidth:1.75)
-                        }
-                        if selected?.date==row.date{
-                            let guide=CGRect(x:point.x-0.5,y:0,width:1,height:size.height)
-                            ctx.fill(Path(guide),with:.color(.primary.opacity(0.55)))
-                            ctx.stroke(Path(ellipseIn:CGRect(x:point.x-4,y:point.y-4,width:8,height:8)),with:.color(.primary),lineWidth:1.5)
-                        }
-                        let dot=CGRect(x:point.x-1.6,y:point.y-1.6,width:3.2,height:3.2)
-                        ctx.fill(Path(ellipseIn:dot),with:.color(band.contains(point) ? model.mint:.orange))
-                        prev=point;stamp=row.date
-                    }
-                }.frame(width:248,height:80).contentShape(Rectangle()).onContinuousHover{phase in
-                    switch phase{case .active(let point):hover=point.x;case .ended:hover=nil}
+            if !compact{
+                if model.keep{
+                    Picker(model.tr("Period"),selection:$model.days){
+                        ForEach(0..<5,id:\.self){i in Text(i==0 ? model.tr("Hours"):String([0,3,7,14,30][i])+model.tr("d"))}
+                    }.labelsHidden().pickerStyle(.segmented)
                 }
-                if let sample=selected{
-                    Text(Date(timeIntervalSince1970:Double(sample.date)/1000).formatted(date:.omitted,time:.shortened)+" · "+String(format:"%.1f",Double(sample.sgv)/18)+" "+model.tr("mmol/L")).font(.caption)
-                }else{HStack{Text("−\(model.hours)"+model.tr("h"));Spacer();Text(model.tr("Now"))}.font(.caption)}
+                if model.days==0{
+                    Picker(model.tr("Hours"),selection:$model.hours){
+                        ForEach([1,3,6,12,24],id:\.self){Text("\($0)"+model.tr("h"))}
+                    }.labelsHidden().pickerStyle(.segmented)
+                }
             }
-            if model.samples.count>=2 && !model.hideStats && model.stats.count==5{
+            if rows.count<2 && scale==1{
+                if !compact{Text(model.tr("Enable history on Android or wait for readings")).font(.caption).frame(height:80)}
+            }else{
+                plot(rows,selected,now,span)
+                    .frame(width:248,height:compact ? 29:86)
+                    .overlay{
+                        if !compact{
+                            ChartInput(scroll:{dy,x in zoom(pow(1.09,max(-6,min(6,dy))),x)},drag:{dx in
+                                offset=min(period-span,max(0,offset+dx*span/248))
+                            })
+                        }
+                    }
+                    .contentShape(Rectangle()).onContinuousHover{phase in
+                        switch phase{case .active(let point):hover=point.x;case .ended:hover=nil}
+                    }
+                if !compact{
+                    HStack(spacing:3){
+                        Button("−"){zoom(0.5,0.5)}.disabled(scale<=1)
+                        if let sample=selected{
+                            Text(verbatim:stamp(Double(sample.date)/1000)+" · "+String(format:"%.1f",Double(sample.sgv)/18)+" "+model.tr("mmol/L"))
+                        }else{
+                            Text(verbatim:stamp(now-span)+" – "+stamp(now))
+                        }
+                        Button("+"){zoom(2,0.5)}
+                    }.font(.caption).buttonStyle(.borderless)
+                }
+            }
+            if !compact && !model.hideStats && model.stats.count==9{
                 let s=model.stats
+                let label=model.days==0 ? "24 "+model.tr("h"):String([0,3,7,14,30][model.days])+model.tr("d")
                 VStack(alignment:.leading,spacing:2){
-                    Text(verbatim:"\(model.tr("24 h · Mean")) \(s[0]) · \(model.tr("Min / Max")) \(s[1]) / \(s[2])")
-                    Text(verbatim:"\(model.tr("In range")) \(s[3]) · \(model.tr("Covered")) \(s[4])")
+                    Text(verbatim:"\(label) · \(model.tr("Mean")) \(s[0]) · \(model.tr("Min / Max")) \(s[1]) / \(s[2])")
+                    Text(verbatim:"↓ \(s[5]) · \(model.tr("In range")) \(s[3]) · ↑ \(s[6])")
+                    Text(verbatim:"CV \(s[7]) · \(model.tr("Gaps")) \(s[8]) · \(model.tr("Covered")) \(s[4])")
                 }.font(.caption).monospacedDigit().frame(width:248,alignment:.leading)
             }
+        }.onChange(of:period){_ in offset=0;scale=1;hover=nil}
+    }
+    func stamp(_ t:Double)->String{
+        let f=DateFormatter();f.dateFormat=period>86400 || scale>1 ? "dd.MM HH:mm":"HH:mm"
+        return f.string(from:Date(timeIntervalSince1970:t))
+    }
+    func plot(_ rows:[Reading],_ selected:Reading?,_ now:Double,_ span:Double)->some View {
+        let top=max(model.b+1,Double(rows.map{$0.sgv}.max() ?? 0)/18+1)
+        return Canvas{ctx,size in
+            let y:(Double)->Double={size.height*(1-$0/top)}
+            let band=CGRect(x:0,y:y(model.b),width:size.width,height:y(model.a)-y(model.b))
+            ctx.fill(Path(band),with:.color(model.mint.opacity(0.13)))
+            var line=Path(),dots=Path(),outside=Path()
+            var stamp:Int64=0
+            let radius:Double=rows.count>120 ? 0.6:1.6
+            for row in rows{
+                let point=CGPoint(x:size.width*(1+(Double(row.date)/1000-now)/span),y:y(Double(row.sgv)/18))
+                if stamp>0 && stamp-row.date<=600000{line.addLine(to:point)}else{line.move(to:point)}
+                let dot=CGRect(x:point.x-radius,y:point.y-radius,width:2*radius,height:2*radius)
+                if band.contains(point){dots.addEllipse(in:dot)}else{outside.addEllipse(in:dot)}
+                if selected?.date==row.date{
+                    ctx.fill(Path(CGRect(x:point.x-0.5,y:0,width:1,height:size.height)),with:.color(.primary.opacity(0.55)))
+                    ctx.stroke(Path(ellipseIn:CGRect(x:point.x-4,y:point.y-4,width:8,height:8)),with:.color(.primary),lineWidth:1.5)
+                }
+                stamp=row.date
+            }
+            ctx.stroke(line,with:.color(model.mint),lineWidth:rows.count>120 ? 0.7:1.5)
+            ctx.fill(dots,with:.color(model.mint));ctx.fill(outside,with:.color(.orange))
         }
     }
-    func nearest(_ rows:[Reading],_ t:Double)->Reading? {
+    func nearest(_ rows:[Reading],_ t:Double,_ tolerance:Double=300)->Reading? {
         guard let r=rows.min(by:{abs(Double($0.date)/1000-t)<abs(Double($1.date)/1000-t)}),
-              abs(Double(r.date)/1000-t)<=300 else{return nil}
+              abs(Double(r.date)/1000-t)<=tolerance else{return nil}
         return r
     }
 }
@@ -1305,7 +1535,12 @@ struct MiniReading:View {
                 Text(model.tr(reading.detail)).font(.callout).foregroundColor(.secondary).lineLimit(2)
             }
             }
+            if model.mode==1 {History18(model:model,compact:true)}
             if model.mode==2 {History18(model:model)}
+            if model.mode>0 && !model.phoneInfo.isEmpty {
+                Text([model.tr(model.route),model.phoneLine].filter{!$0.isEmpty}.joined(separator:" · "))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
             if model.mode>0 {
             HStack(spacing:8) {
                 if model.miniAdjusting {
@@ -1331,6 +1566,7 @@ struct MiniReading:View {
             }
         }.padding(16).frame(width:model.mode==0 ? 190:280).fixedSize()
             .background(model.bg.opacity(model.paper),in:RoundedRectangle(cornerRadius:15))
+            .overlay(RoundedRectangle(cornerRadius:15).stroke(model.tint(reading.name),lineWidth:model.outline ? 3:0).allowsHitTesting(false))
             .background(GeometryReader { proxy in
                 Color.clear.onAppear{baseHeight=proxy.size.height}
                     .onChange(of:proxy.size.height){baseHeight=$0}
@@ -1434,7 +1670,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }.store(in:&observers)
         mini.contentView=content
         mini.setContentSize(content.fittingSize)
-        model.$mode.combineLatest(model.$result,model.$samples,model.$zoom).receive(on:DispatchQueue.main).sink{[weak self,weak content] _ in
+        model.objectWillChange.receive(on:DispatchQueue.main).sink{[weak self,weak content] _ in
             guard let self,let content else{return}
             content.layoutSubtreeIfNeeded()
             let old=self.mini.frame
@@ -1522,6 +1758,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         win.makeKeyAndOrderFront(nil)
         #if UITEST
+        model.days=0;model.keep=false
         model.syncWidget=true
         let first=model.widgetRequest()
         precondition(first=="?"+model.profile)
@@ -1644,7 +1881,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
                     precondition(self.model.popup != nil)
                     self.model.dismiss()
                     defaults.set(previous,forKey:"trendAlerts18")
-                    self.model.stats=["5.8","5.5","6.0","100%","00:05"]
+                    self.model.summaries=["5.8 5.5 6.0 100% 00:05 0% 0% 4.3% 0"]
                     self.model.mode=2
                     self.model.miniPinned=true
                     if !self.mini.isVisible{self.toggleMini()}
@@ -1689,6 +1926,27 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
 }
 #if TEST
 let transportTest=Model()
+transportTest.receiveUpdate("UPDATE 1.11.0-beta.2\tSGkKIQ==")
+precondition(transportTest.releaseNotes=="Hi\n!")
+transportTest.receiveUpdate("LIMIT")
+precondition(transportTest.updateState=="GitHub limit. Retry in an hour.")
+transportTest.syncPause=true
+let token="low:"+String(Int(Date().timeIntervalSince1970)+300)
+transportTest.receivePause(token)
+transportTest.syncEvent("Low glucose")
+precondition(transportTest.snooze?.0=="Low glucose")
+transportTest.syncEvent("High glucose")
+precondition(transportTest.snooze==nil)
+transportTest.receivePause(token);transportTest.syncEvent("Low glucose")
+precondition(transportTest.snooze==nil)
+transportTest.syncPause=false
+transportTest.keep=true
+transportTest.receive("ARCHIVE 0 [{\"sgv\":102,\"date\":123}]")
+transportTest.receive("STATS 0 |1 2 3 4 5 6 7 8 9|||")
+transportTest.days=1
+precondition(transportTest.stats.count==9 && transportTest.graph.count==1 && transportTest.samples.isEmpty)
+transportTest.keep=false
+precondition(transportTest.graph.isEmpty)
 transportTest.receiveUpdate("UPDATE 1.10.0-beta.2")
 precondition(transportTest.available=="1.10.0-beta.2")
 transportTest.metadata("INFO 0 42 20 false 1 WEB false")

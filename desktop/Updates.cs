@@ -7,15 +7,22 @@ using Timer = System.Windows.Threading.DispatcherTimer;
 
 public partial class Pulse {
     readonly Timer updateTimer=new Timer {Interval=TimeSpan.FromHours(1)};
-    const string installed="1.10.0-beta.1";
-    string available="",checkStatus="";
+    const string installed="1.11.0-beta.1";
+    string available="",checkStatus="",notes="";
     bool checking;
-    const string Releases="https://github.com/BearRocker/GlucoPulse/releases/latest";
 
     bool installing;
     async void InstallUpdate(){
         string version=available;
-        if(installing || version=="" || MessageBox.Show(T("Download and install")+" "+version+"?\n"+T("After verification the app closes for installation."),"GlucoPulse",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
+        if(installing || version=="")return;
+        var panel=new System.Windows.Controls.StackPanel{Margin=new Thickness(16)};
+        var dialog=new Window{Title="GlucoPulse "+version,Width=430,SizeToContent=SizeToContent.Height,Content=panel,
+            Topmost=true,WindowStartupLocation=WindowStartupLocation.CenterScreen};
+        if(notes!="")panel.Children.Add(new System.Windows.Controls.TextBox{Text=notes,IsReadOnly=true,MaxHeight=280,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=System.Windows.Controls.ScrollBarVisibility.Auto});
+        panel.Children.Add(new System.Windows.Controls.TextBlock{Text=T("After verification the app closes for installation."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,12)});
+        panel.Children.Add(ActionButton("Download and install",()=>dialog.DialogResult=true));
+        panel.Children.Add(ActionButton("Cancel",()=>dialog.DialogResult=false));
+        if(dialog.ShowDialog()!=true)return;
         installing=true;betaUpdates.IsEnabled=false;releaseButton.IsEnabled=false;
         try{
             string folder=Path.Combine(Path.GetDirectoryName(options),"updates");
@@ -62,8 +69,9 @@ public partial class Pulse {
         info.ArgumentList.Add(manual?"manual":"auto");
         if(beta)info.ArgumentList.Add("beta");
         using var child=Process.Start(info);
+        var output=child.StandardOutput.ReadLineAsync();
         if(!child.WaitForExit(15000)){child.Kill();return "ERROR";}
-        return child.ExitCode==0?child.StandardOutput.ReadLine():"ERROR";
+        return child.ExitCode==0?output.GetAwaiter().GetResult():"ERROR";
     }
 
     async void CheckUpdates(bool manual=false){
@@ -77,13 +85,17 @@ public partial class Pulse {
         }catch(Exception){result="ERROR";}
         checking=false;
         if(closed)return;
+        var parts=(result??"").Split('\t',2);
+        result=parts[0];
         if(result=="CURRENT"){
             available="";
             checkStatus="No newer release";
         }else if(result!=null && System.Text.RegularExpressions.Regex.IsMatch(result,@"\AUPDATE [0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-beta\.[1-9][0-9]{0,5})?\z")){
+            notes="";
+            if(parts.Length==2)try{notes=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(parts[1]));}catch(FormatException){}
             available=result.Substring(7);
             checkStatus="";
-        }else checkStatus="Check failed";
+        }else checkStatus=result=="LIMIT"?"GitHub limit. Retry in an hour.":"Check failed";
         RenderUpdates();
     }
 }

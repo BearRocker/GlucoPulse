@@ -32,6 +32,7 @@ final class PhoneInfo {
             JSONObject json=new JSONObject()
                 .put("Wifi",p.getBoolean("wifi19",false)?wifi(c):"")
                 .put("Details",share)
+                .put("SyncPause",p.getBoolean("syncPause",false))
                 .put("Charging",share && battery.isCharging())
                 .put("Battery",share?battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY):-1)
                 .put("Expiry",share?p.getLong("expiry19",0)/1000:0)

@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -84,13 +86,49 @@ func TestLocal19(t *testing.T) {
 	if h.widget("?1,1,0,0,0") != tr.widget || h.widget("1,2,3,4,5") != "" {
 		t.Fatal("sync")
 	}
+	write("status.json", "{\"Wifi\":\"192.168.10.3\",\"SyncPause\":true}")
+	tr.pause = "rise:" + strconv.FormatInt(time.Now().Unix()+300, 10)
+	poll("")
+	if tr.reply.Get("X-GP-Pause") != tr.pause {
+		t.Fatal("missing pause acknowledgement")
+	}
+	tr.pause = "?"
+	poll("")
+	if !strings.HasPrefix(tr.reply.Get("X-GP-Pause"), "rise:") {
+		t.Fatal("no pause on second poll")
+	}
 	tr.token = ""
 	poll("DENIED")
 	tr.token = s.secret
 	tr.widget = "0,1,0,0,0"
+	tr.pause = "high:" + strconv.FormatInt(time.Now().Unix()+300, 10)
 	write("devices.json", "{}")
 	poll("DENIED")
+	if tr.reply.Get("X-GP-Pause") != "" || !strings.HasPrefix(h.snooze("?", true, time.Now().Unix()), "rise:") {
+		t.Fatal("unauthorized snooze")
+	}
 	if h.widget("?1,1,0,0,0") != "2,24,2,0,1" {
 		t.Fatal("unauthorized write")
+	}
+}
+
+func TestSharedPause(t *testing.T) {
+	h := new(wifiHost)
+	const now = 1800000000
+	const pause = "low:1800000300"
+	if h.snooze(pause, false, now) != "" || h.snooze("?", true, now) != "none" {
+		t.Fatal("opt in")
+	}
+	for _, bad := range []string{"all:1800000300", "low:1800001801", "high:1799999999", "low:1800000300\n"} {
+		if h.snooze(bad, true, now) != "none" {
+			t.Fatal(bad)
+		}
+	}
+	if h.snooze(pause, true, now) != pause || h.snooze("!high:1800000100", true, now) != pause || h.snooze("?", true, now+300) != "none" {
+		t.Fatal("expiration")
+	}
+	h.snooze(pause, true, now)
+	if h.snooze("!"+pause, true, now) != "none" {
+		t.Fatal("resume")
 	}
 }

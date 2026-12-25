@@ -18,8 +18,8 @@ using System.Media;
 using System.Threading.Tasks;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows7.0")]
-[assembly: System.Reflection.AssemblyVersion("1.10.0.1")]
-[assembly: System.Reflection.AssemblyFileVersion("1.10.0.1")]
+[assembly: System.Reflection.AssemblyVersion("1.11.0.1")]
+[assembly: System.Reflection.AssemblyFileVersion("1.11.0.1")]
 [assembly: System.Reflection.AssemblyProduct("GlucoPulse Link")]
 public partial class Pulse : Window {
     Color mint, warn;
@@ -186,7 +186,7 @@ public partial class Pulse : Window {
     }
     void Recover(){
         if(closed || paused) return;
-        deviceInfo.Text="";lost=true;Record("Disconnected");
+        deviceInfo.Text="";sourceState="";pauseAvailable=false;quick.phoneLine.Text="";lost=true;Record("Disconnected");
         interrupted=true;
         Caption(route,"Reconnecting…");
         if(url!=null && last!="Stale reading"){
@@ -194,7 +194,7 @@ public partial class Pulse : Window {
                 Caption(status,"Offline · last reading");
                 Caption(age,AgeText());
                 value.Foreground=status.Foreground=Paint(warn);
-                UpdateTray();
+                UpdateTray();RenderChart();
                 if((last!="Disconnected" || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(RepeatFor("Disconnected")) || snoozed=="Disconnected") &&
                     (snoozed!="Disconnected" || DateTime.UtcNow>=until)){
                     snoozed=null;
@@ -322,7 +322,7 @@ public partial class Pulse : Window {
         SaveOptions();
     }
     void Offline(){
-        ClearCode();synced="";
+        ClearCode();synced="";ResetHistory();
         deviceInfo.Text="";samples=Array.Empty<Reading>();notice?.Close();snoozed=null;lost=false;
         local=null;auth=null;last="";normal=false;
         Caption(login,"Tailscale");
@@ -430,7 +430,7 @@ public partial class Pulse : Window {
         Caption(status,"Connect your phone"); Caption(age,""); Caption(limits,"");
         refresh.Click+=(o,e)=>{if(paused)ToggleNetwork();else Poll();};
         Caption(test,"Test");
-        test.Click+=(o,e)=>Alert("Test alert","Checking sound and notifications");
+        test.Click+=(o,e)=>TestMenu(test);
         toggle.Click+=(o,e)=>Open(settings.Visibility!=Visibility.Visible);
         Caption(phoneLabel,"Phone IP");
         Caption(login,"Connecting…");
@@ -514,7 +514,7 @@ public partial class Pulse : Window {
         Caption(error,local==null?"Connecting to Tailscale…":"This PC   "+local+"\nEnter this address in the Android app.");
         ageTimer.Stop();Caption(value,"—");
         if(ip!=url){
-            synced="";warned.Clear();
+            ResetHistory();synced="";warned.Clear();
             notice?.Close();snoozed=null;lost=false;
             deviceInfo.Text="";lastReply=null;
             if(url!=null){Caption(route,"");Caption(status,"Refreshing…");Caption(age,"");}
@@ -531,12 +531,12 @@ public partial class Pulse : Window {
     void Display(string v,string s,string t,bool ok=false){
         normal=ok;if(v=="—")ageTimer.Stop();
         Caption(value,v);Caption(status,s);Caption(age,t);value.Foreground=status.Foreground=Paint(ok?mint:Tint(s));
-        if(v=="—"){samples=Array.Empty<Reading>();Record(s);}
+        if(v=="—"){samples=Array.Empty<Reading>();Record(s);if(!keepHistory)summaries=Array.Empty<string>();}
         RenderChart();
         string kind=ok && prefs.Trend && samples.Length>0 ? samples[0].direction switch{
             "DoubleUp"=>"Rapid rise","DoubleDown"=>"Rapid fall",_=>s
         }:s;
-        if(snoozed!=kind)snoozed=null;
+        SyncEvent(kind);
         if(!ok || kind!=s){
             if(last==kind && notice!=null && noticeBody!=null)noticeBody.Text=T(v=="—"?t:v+" mmol/L • "+t);
             if(last!=kind || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(RepeatFor(kind)) || snoozed!=null){
@@ -607,8 +607,13 @@ public partial class Pulse : Window {
                     Caption(error,"Phone address filled in. Save to connect.");
                 } else if(busy && line.StartsWith("WIDGET "+generation+" ")){
                     ApplyWidget(line.Split(' ')[2]);
-                } else if(busy && line.StartsWith("STATS "+generation+" ")){
-                    dailyStats=line.Split(' ')[2..];
+                } else if(busy && line.StartsWith("PAUSE "+generation+" ")){
+                    ReceivePause(line.Split(' ')[2]);
+                } else if(line.StartsWith("STATS "+generation+" ")){
+                    summaries=line.Split(' ',3)[2].Split('|');RenderChart();
+                } else if(keepHistory && line.StartsWith("ARCHIVE "+generation+" ")){
+                    try{archive=System.Text.Json.JsonSerializer.Deserialize<Reading[]>(line.Split(' ',3)[2]);archiveFailed=false;}
+                    catch(System.Text.Json.JsonException){archiveFailed=true;archive=Array.Empty<Reading>();}
                 } else if(busy && line.StartsWith("INFO "+generation+" ")){
                     ReadPhoneInfo(line);
                 } else if(line.StartsWith("ROUTE "+generation+" ")){
@@ -619,6 +624,7 @@ public partial class Pulse : Window {
                         "RELAY"=>"Tailscale · relay",
                         _=>"Tailscale"
                     });
+                    RenderChart();
                 } else if(busy && line.StartsWith(generation+" ")) Receive(line.Substring(line.IndexOf(' ')+1));
             }
         }catch(Exception){}
@@ -651,6 +657,10 @@ public partial class Pulse : Window {
         long seconds=expiry-DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if(expiry>0 && seconds<=86400)warnings.Add(seconds<=0?"Sensor end date reached":"Sensor ends within 24 h");
         if(v[6]!="UNKNOWN")warned.IntersectWith(warnings);
+        sourceState=v[6];
+        phoneSummary=v[2]+" "+T("ms")+(v[3]=="-1"?"":" · "+v[3]+"%"+(v[4]=="true"?" ⚡":""));
+        if(expiry>0 && expiry<=253402300799)
+            phoneSummary+=(phoneSummary==""?"":" · ")+T("Sensor")+" "+Math.Max(0,seconds/3600)+T("h");
         deviceInfo.Text=text;
     }
     async void Poll(){
@@ -662,10 +672,10 @@ public partial class Pulse : Window {
             return;
         }
         retry.Stop();
-        int g=++generation;busy=true;warnings.Clear();dailyStats=Array.Empty<string>();
+        int g=++generation;busy=true;warnings.Clear();incomingPause="";
         if(!interrupted && value.Text=="—"){Caption(status,"Refreshing…");Caption(age,"Tailscale");UpdateTray();}
         try{
-            await link.StandardInput.WriteLineAsync(g+" "+url+(prefs.AutoWifi?" AUTO":" TS")+$" {Math.Round(lower*10)} {Math.Round(upper*10)} "+WidgetRequest());
+            await link.StandardInput.WriteLineAsync(g+" "+url+(prefs.AutoWifi?" AUTO":" TS")+$" {Math.Round(lower*10)} {Math.Round(upper*10)} "+(keepHistory?"keep ":"live ")+PauseRequest()+" "+WidgetRequest());
             await Task.Delay(17000);
             if(!closed&&busy&&generation==g){
                 busy=false;Recover();
@@ -675,7 +685,10 @@ public partial class Pulse : Window {
     }
     void Receive(string line){
         busy=false;
-        if(line=="ERR PEER")deviceInfo.Text="";
+        if(line is "ERR PEER" or "ERR DENIED"){
+            deviceInfo.Text="";sourceState=line=="ERR DENIED"?"DENIED":"";
+            archive=Array.Empty<Reading>();summaries=Array.Empty<string>();
+        }
         if(line=="ERR OFFLINE"){Recover();return;}
         CancelRetry();
         if(!line.StartsWith("DATA ")){

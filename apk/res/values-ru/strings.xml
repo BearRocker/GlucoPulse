@@ -63,4 +63,5 @@
     <string name="current">"Новых версий нет"</string>
     <string name="update_failed">"Ошибка проверки"</string>
     <string name="new_release">"Доступно обновление"</string>
+    <string name="github_limit">"Лимит запросов GitHub исчерпан. Повторите через час."</string>
 </resources>

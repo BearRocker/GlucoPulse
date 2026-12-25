@@ -55,7 +55,7 @@ For macOS, set `MAC_SIGN_IDENTITY` to a Developer ID Application identity before
 
 The Android build downloads ZXing Core 3.5.3 from Maven Central into `work` and verifies its SHA-256. The desktop QR encoder is pinned in `bridge/go.mod`. Restricted tailnets must allow TCP 18761 to the phone and TCP 18763 to the computer for pairing. Opt-in direct mode uses TCP 18762 on the phone's private Wi-Fi interface.
 
-After all platform signing, run the following in the directory containing the three final installers with OpenSSL 3 or newer. Use the exact app version without the tag prefix. For a beta, use `1.10.0-beta.1` for the manifest and mark `v1.10.0-beta.1` as a GitHub prerelease. Increase the Android versionCode and Mac CFBundleVersion for each build. Set GPVersion in Info.plist and installed in Updates.cs to the full version, including the beta suffix. Keep CFBundleShortVersionString numeric. For the stable release remove the suffix everywhere.
+After all platform signing, run the following in the directory containing the three final installers with OpenSSL 3 or newer. Use the exact app version without the tag prefix. For a beta, use `1.11.0-beta.1` for the manifest and mark `v1.11.0-beta.1` as a GitHub prerelease. Increase the Android versionCode and Mac CFBundleVersion for each build. Set GPVersion in Info.plist and installed in Updates.cs to the full version, including the beta suffix. Keep CFBundleShortVersionString numeric. For the stable release remove the suffix everywhere.
 
 ```sh
 GP_RELEASE_KEY=/private/path/to/release.pem sh /path/to/desktop/sign-release.sh 1.9.0

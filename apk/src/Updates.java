@@ -15,7 +15,7 @@ final class Updates {
     private static final String CHANNEL="updates";
     private static final int NOTICE=19;
     private static long next;
-    static String available="";
+    static String available="",notes="";
     static int status;
     static boolean checking;
 
@@ -88,7 +88,7 @@ final class Updates {
         catch(android.content.pm.PackageManager.NameNotFoundException e){return "";}
     }
     static void channelChanged(Context c){
-        available="";status=0;next=0;
+        available=notes="";status=0;next=0;
         c.getSystemService(NotificationManager.class).cancel(NOTICE);
         check(c,false);
     }
@@ -98,7 +98,8 @@ final class Updates {
         Context c=context.getApplicationContext();
         checking=true;
         new Thread(()->{
-            String result=read(c,manual);
+            String[] response=read(c,manual).split("\\t",2);
+            String result=response[0];
             new Handler(Looper.getMainLooper()).post(()->{
                 checking=false;
                 next=SystemClock.elapsedRealtime()+TimeUnit.HOURS.toMillis(1);
@@ -107,10 +108,14 @@ final class Updates {
                     available="";
                     c.getSystemService(NotificationManager.class).cancel(NOTICE);
                 }else if(result!=null && result.matches("UPDATE [0-9]{1,6}[.][0-9]{1,6}[.][0-9]{1,6}(-beta[.][1-9][0-9]{0,5})?")){
+                    notes="";
+                    if(response.length==2)try{
+                        notes=new String(android.util.Base64.decode(response[1],android.util.Base64.DEFAULT),java.nio.charset.StandardCharsets.UTF_8);
+                    }catch(IllegalArgumentException ignored){}
                     available=result.substring(7);
                     status=0;
                     announce(c);
-                }else status=R.string.update_failed;
+                }else status="LIMIT".equals(result)?R.string.github_limit:R.string.update_failed;
             });
         },"Release check").start();
     }
@@ -125,10 +130,13 @@ final class Updates {
             b.environment().put("XDG_CACHE_HOME",c.getCacheDir().getAbsolutePath());
             b.environment().put("HOME",c.getCacheDir().getAbsolutePath());
             child=b.start();
-            if(!child.waitFor(15,TimeUnit.SECONDS)||child.exitValue()!=0)return "";
             try(BufferedReader reader=new BufferedReader(new InputStreamReader(child.getInputStream(),"UTF-8"))){
-                return reader.readLine();
-            }
+                java.util.concurrent.FutureTask<String> output=new java.util.concurrent.FutureTask<>(reader::readLine);
+                new Thread(output,"Read release notes").start();
+                if(!child.waitFor(15,TimeUnit.SECONDS)){child.destroyForcibly();return "";}
+                String line=output.get();
+                return child.exitValue()==0 && line!=null?line:"";
+            }catch(java.util.concurrent.ExecutionException ex){return "";}
         }catch(IOException|InterruptedException|SecurityException ex){return "";}
         finally{if(child!=null && child.isAlive())child.destroyForcibly();}
     }

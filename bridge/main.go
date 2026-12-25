@@ -141,6 +141,9 @@ func handleWithInfo(allow func(string) bool, fetch func(string, bool) ([]byte, s
 				w.Header().Set("X-GP-Widget", profile)
 			}
 			info := state(local.dir)
+			if pause := local.snooze(r.Header.Get("X-GP-Pause"), info.SyncPause, time.Now().Unix()); pause != "" {
+				w.Header().Set("X-GP-Pause", pause)
+			}
 			if !info.Details {
 				info.Battery = -1
 				info.Charging = false
@@ -422,13 +425,23 @@ func run() error {
 		start := time.Now()
 		mode, options, _ := strings.Cut(mode, " ")
 		low, options, _ := strings.Cut(options, " ")
-		high, widget, _ := strings.Cut(options, " ")
-		data, status, wifi, info, profile := link.fetch(c, ip, id, mode == "AUTO", widget)
+		high, options, _ := strings.Cut(options, " ")
+		keep, options, _ := strings.Cut(options, " ")
+		pause, widget, _ := strings.Cut(options, " ")
+		if pause == "-" {
+			pause = ""
+		}
+		data, status, wifi, headers := link.fetch(c, ip, id, mode == "AUTO", widget, pause)
+		info, profile := headers.Get("X-GP-State"), headers.Get("X-GP-Widget")
+		if pause != "" {
+			received := headers.Get("X-GP-Pause")
+			if received != "none" && !validPause(received, time.Now().Unix()) {
+				received = "unavailable"
+			}
+			fmt.Println("PAUSE", tag, received)
+		}
 		if widget != "" && widgetPattern.MatchString(profile) {
 			fmt.Println("WIDGET", tag, profile)
-		}
-		if stats := dayStats(data, low, high, time.Now().UnixMilli()); stats != "" {
-			fmt.Println("STATS", tag, stats)
 		}
 		if validInfo.MatchString(info) {
 			fmt.Println("INFO", tag, time.Since(start).Milliseconds(), info)
@@ -436,6 +449,9 @@ func run() error {
 			fmt.Println("INFO", tag, time.Since(start).Milliseconds(), "-1 false 0 UNKNOWN false")
 		}
 		writeResult(os.Stdout, tag, data, status, wifi)
+		if status == "" {
+			chartData(tag, id, low, high, data, keep == "keep")
+		}
 		if !wifi && status != "OFFLINE" {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			current, err := lc.Status(ctx)

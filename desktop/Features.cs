@@ -23,6 +23,8 @@ public partial class Pulse {
         public bool Trend {get;set;}
         public bool Restore {get;set;}
         public bool Night {get;set;}
+        public bool SyncPause {get;set;}
+        public bool Outline {get;set;}
         public bool SyncWidget {get;set;}
         public bool Reminders {get;set;}
         public bool HideDelta {get;set;}
@@ -94,7 +96,7 @@ public partial class Pulse {
             break;
         }
     }
-    string[] dailyStats=Array.Empty<string>();
+
     void SaveDisplay(){
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -138,7 +140,7 @@ public partial class Pulse {
             player.Volume=Math.Min(goal,player.Volume+goal*.075);
             if(player.Volume>=goal)fade.Stop();
         };
-        quick.chart.MouseLeave+=(_,_)=>ClearHover();
+        SetupChart();
         quick.mode.Click+=(_,_)=>{prefs.Mode=(prefs.Mode+1)%3;SaveDisplay();RenderChart();};
         quick.more.Click+=(_,_)=>Options18();
         quick.SizeChanged+=(_,e)=>{
@@ -171,61 +173,19 @@ public partial class Pulse {
         quick.history.Visibility=prefs.Mode==2?Visibility.Visible:Visibility.Collapsed;
         quick.delta.Text=!prefs.HideDelta && !small && samples.Length>1 && samples[0].date-samples[1].date<=600000?
             ((samples[0].sgv-samples[1].sgv)/18d).ToString("+0.0;-0.0;0.0"):"";
-        if(prefs.Mode!=2)return;
-        var periods=quick.periods.Children;
-        periods.Clear();
-        foreach(int h in new[]{1,3,6,12,24}){
-            var b=ActionButton(h+T("h"),()=>{prefs.Hours=h;SaveDisplay();RenderChart();});
-            b.IsEnabled=h!=prefs.Hours;
-            periods.Add(b);
-        }
-        var chart=quick.chart;
-        chart.Children.Clear();
-        long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),span=prefs.Hours*3600000L;
-        var rows=samples.Where(r=>r.date>=now-span && r.date<=now).ToArray();
-        var s=dailyStats;
-        quick.stats.Visibility=samples.Length>=2 && s.Length==5 && !prefs.HideStats?Visibility.Visible:Visibility.Collapsed;
-        if(quick.stats.Visibility==Visibility.Visible)
-            quick.stats.Text=T("24 h · Mean")+" "+s[0]+" · "+T("Min / Max")+" "+s[1]+" / "+s[2]+"\n"+
-                T("In range")+" "+s[3]+" · "+T("Covered")+" "+s[4];
-        quick.hint.Text=rows.Length<2?T("Enable history on Android or wait for readings"):"−"+prefs.Hours+T("h")+"                              "+T("Now");
-        chart.MouseMove-=Hover;
-        points.Clear();
-        if(rows.Length<2)return;
-        double max=Math.Max(upper+1,rows.Max(r=>r.sgv)/18d+1);
-        double Y(double v)=>chart.Height*(1-v/max);
-        var band=new System.Windows.Shapes.Rectangle{Width=chart.Width,Height=Y(lower)-Y(upper),Fill=Paint(mint),Opacity=.14};
-        Canvas.SetTop(band,Y(upper));chart.Children.Add(band);
-        Point prev=default;
-        long stamp=0;
-        foreach(var row in rows){
-            double v=row.sgv/18d;
-            Point p=new(chart.Width*(1+(row.date-now)/(double)span),Y(v));
-            points.Add((p,row));
-            if(stamp>0 && stamp-row.date<=600000)
-                chart.Children.Add(new System.Windows.Shapes.Line{X1=prev.X,Y1=prev.Y,X2=p.X,Y2=p.Y,Stroke=Paint(mint),StrokeThickness=1.7});
-            var dot=new System.Windows.Shapes.Ellipse{Width=4,Height=4,Fill=Paint(v<=lower||v>=upper?warn:mint)};
-            Canvas.SetLeft(dot,p.X-2);Canvas.SetTop(dot,p.Y-2);chart.Children.Add(dot);
-            prev=p;stamp=row.date;
-        }
-        marker.Stroke=quick.Foreground;
-        chart.Children.Add(marker);ClearHover();
-        chart.MouseMove+=Hover;
+        quick.shell.BorderBrush=prefs.Outline?Paint(StatusColor(interrupted?"Disconnected":StatusKey())):new SolidColorBrush(System.Windows.Media.Color.FromArgb(128,136,136,136));
+        quick.shell.BorderThickness=new Thickness(prefs.Outline?2:1);
+        quick.phoneLine.Text=deviceInfo.Text==""?"":string.Join(" · ",new[]{route.Text,phoneSummary}.Where(v=>v!=""));
+        quick.phoneLine.Visibility=quick.phoneLine.Text==""?Visibility.Collapsed:Visibility.Visible;
+        DrawChart();
     }
-    readonly List<(Point point,Reading row)> points=new();
-    readonly System.Windows.Shapes.Ellipse marker=new(){Width=10,Height=10,StrokeThickness=1.5,IsHitTestVisible=false};
-    void ClearHover(){
-        marker.Visibility=Visibility.Hidden;
-        if(points.Count>0)quick.hint.Text="−"+prefs.Hours+T("h")+"                              "+T("Now");
-    }
-    void Hover(object sender,System.Windows.Input.MouseEventArgs e){
-        double x=e.GetPosition(quick.chart).X;
-        var (p,r)=points.MinBy(item=>Math.Abs(x-item.point.X));
-        if(Math.Abs(p.X-x)*prefs.Hours*60>5*quick.chart.Width){ClearHover();return;}
-        Canvas.SetLeft(marker,p.X-5);Canvas.SetTop(marker,p.Y-5);
-        marker.Visibility=Visibility.Visible;
-        quick.hint.Text=DateTimeOffset.FromUnixTimeMilliseconds(r.date).LocalDateTime.ToString("HH:mm")+"  ·  "+(r.sgv/18d).ToString("F1")+" "+T("mmol/L");
-    }
+    string StatusKey()=>captions.GetValueOrDefault(status)??"";
+    System.Drawing.Color StatusColor(string name)=>name switch{
+        "In range" or "Connection restored"=>mint,
+        "Rapid fall"=>Tint("Low glucose"),
+        "Rapid rise"=>Tint("High glucose"),
+        _=>Tint(name)
+    };
     static string Category(string title)=>title switch{
         "Rapid fall" or "Rapid rise"=>"Rapid rise / fall (↑↑ ↓↓)",
         "Low glucose" or "High glucose" or "Connection restored"=>title,
@@ -275,12 +235,17 @@ public partial class Pulse {
             slider.ValueChanged+=(_,_)=>{apply(slider.Value);label.Text=$"{slider.Value:P0}";RenderChart();};
             row.Children.Add(slider);stack.Children.Add(row);
         }
+        Option("Color border by status",prefs.Outline,b=>{prefs.Outline=b;RenderChart();});
+        CheckBox saveHistory=null;
+        saveHistory=Option("Save 30 days locally",keepHistory,b=>{if(!SetArchive(b))saveHistory.IsChecked=keepHistory;});
+        var storage=new TextBlock{TextWrapping=TextWrapping.Wrap};
+        stack.Children.Add(storage);
         Heading("Palette");
         var palette=new ComboBox{ItemsSource=new[]{T("Classic"),T("Ocean"),T("Plum")},SelectedIndex=prefs.Palette};
         palette.SelectionChanged+=(_,_)=>{prefs.Palette=palette.SelectedIndex;SaveDisplay();RenderOptions();};
         stack.Children.Add(palette);
         var deltaCheck=Option("Hide change since last reading",prefs.HideDelta,b=>{prefs.HideDelta=b;RenderChart();});
-        var statsCheck=Option("Hide 24 h statistics",prefs.HideStats,b=>{prefs.HideStats=b;RenderChart();});
+        var statsCheck=Option("Hide statistics",prefs.HideStats,b=>{prefs.HideStats=b;RenderChart();});
         Option("Sync widget via phone",prefs.SyncWidget,b=>{prefs.SyncWidget=b;synced="";if(b && url!=null)Poll();});
         var syncState=new TextBlock();
         stack.Children.Add(syncState);
@@ -306,6 +271,16 @@ public partial class Pulse {
         Choose("High",Tint("High glucose"),c=>prefs.HighColor=c.ToArgb());
         stack.Children.Add(colors);
         Heading("Notifications");
+        Option("Sync snoozes via phone",prefs.SyncPause,b=>{
+            prefs.SyncPause=b;pauseAction="";
+            if(remotePause){snoozed=null;notified=DateTime.MinValue;remotePause=false;}
+            if(url!=null)Poll();
+        });
+        var syncInfo=new TextBlock{TextWrapping=TextWrapping.Wrap};
+        stack.Children.Add(syncInfo);
+        var testButton=new Button{Content=T("Test alert"),Margin=new Thickness(0,4,0,4)};
+        testButton.Click+=(_,_)=>TestMenu(testButton);
+        stack.Children.Add(testButton);
         Option("Phone and sensor reminders",prefs.Reminders,b=>{prefs.Reminders=b;warned.Clear();});
         stack.Children.Add(new TextBlock{Text=T("Share phone details on Android. Battery ≤ 20% or sensor ends within 24 h."),TextWrapping=TextWrapping.Wrap});
         stack.Children.Add(new TextBlock{Text=T("Repeat (min)")});
@@ -315,7 +290,7 @@ public partial class Pulse {
         Option("Rapid rise / fall (↑↑ ↓↓)",prefs.Trend,b=>prefs.Trend=b);
         Option("Connection restored",prefs.Restore,b=>prefs.Restore=b);
         Option("Fade in non-critical sounds",prefs.Fade,b=>prefs.Fade=b);
-        var resume=ActionButton("Resume alerts",()=>{snoozed=null;notified=DateTime.MinValue;Poll();});
+        var resume=ActionButton("Resume alerts",ResumeAlerts);
         stack.Children.Add(resume);
         var history=new TextBlock{TextWrapping=TextWrapping.Wrap};
         stack.Children.Add(new Expander{Header=T("Alert history"),Content=history});
@@ -394,11 +369,20 @@ public partial class Pulse {
             stack.Children.Add(row);
         }
         Heading("Diagnostics");
+        var checks=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)};
+        bool checkingConnection=false;
+        stack.Children.Add(ActionButton("Run connection checks",()=>{
+            checkingConnection=true;if(!paused && url!=null)Poll();checks.Text=ConnectionChecks();
+        }));
+        stack.Children.Add(checks);
         var state=new TextBlock{TextWrapping=TextWrapping.Wrap};
         stack.Children.Add(state);
         var report=new TextBox{Height=90,IsReadOnly=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         stack.Children.Add(report);
         void Update(){
+            if(checkingConnection)checks.Text=ConnectionChecks();
+            storage.Text=T(archiveFailed?"Could not save history":"Readings are saved in your user cache. Turning this off deletes the archive.");
+            syncInfo.Text=prefs.SyncPause?T(pauseAvailable?"Snooze sync active":"Allow snooze sync on Android"):"";
             palette.SelectedIndex=prefs.Palette;
             deltaCheck.IsChecked=prefs.HideDelta;statsCheck.IsChecked=prefs.HideStats;
             syncState.Text=prefs.SyncWidget?T(synced==Profile?"Widget synced":"Waiting for widget sync"):"";
@@ -418,10 +402,19 @@ public partial class Pulse {
         }));
         panel.ShowDialog();
     }
-    void Alert(string title,string body){
-        if(title==snoozed && DateTime.UtcNow<until)return;
-        if(title=="Test alert" && notice!=null){notice.Activate();return;}
-        if(title!="Test alert"){
+    void TestMenu(Button button){
+        var menu=new ContextMenu{PlacementTarget=button,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
+        foreach(string name in testEvents){
+            var item=new MenuItem{Header=T(name)};
+            item.Click+=(_,_)=>Alert(name,"Test alert",true);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen=true;
+    }
+    void Alert(string title,string body,bool preview=false){
+        if(!preview && title==snoozed && DateTime.UtcNow<until)return;
+        if(preview && notice!=null){notice.Activate();return;}
+        if(!preview){
             alertHistory.Add(DateTime.Now.ToString("g")+" · "+T(title));
             if(alertHistory.Count>50)alertHistory.RemoveAt(0);
         }
@@ -433,14 +426,15 @@ public partial class Pulse {
             Topmost=true,ShowActivated=false,ShowInTaskbar=false,ResizeMode=ResizeMode.NoResize};
         notice=window;
         window.Closed+=(_,_)=>{if(notice==window)notice=null;};
-        stack.Children.Add(new TextBlock{Text=T(title),FontSize=21,FontWeight=FontWeights.SemiBold});
+        stack.Children.Add(new TextBlock{Text=T(title),Foreground=Paint(StatusColor(title)),FontSize=21,FontWeight=FontWeights.SemiBold});
         noticeBody=new TextBlock{Text=T(body),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,8)};
         stack.Children.Add(noticeBody);
         var buttons=new WrapPanel{Orientation=Orientation.Horizontal};
-        if(title!="Test alert" && title!="Connection restored" && !warned.Contains(title)){
+        if(!preview && title!="Connection restored" && !warned.Contains(title)){
             buttons.Children.Add(new TextBlock{Text=T("Snooze"),VerticalAlignment=VerticalAlignment.Center});
             foreach(int n in new[]{5,10,15,30})buttons.Children.Add(ActionButton(n+" "+T("min"),()=>{
-                snoozed=title;until=DateTime.UtcNow.AddMinutes(n);window.Close();
+                snoozed=title;until=DateTime.UtcNow.AddMinutes(n);remotePause=false;window.Close();
+                if(prefs.SyncPause){pauseAction=PauseToken();Poll();}
             }));
         }
         buttons.Children.Add(ActionButton("OK",window.Close));stack.Children.Add(buttons);

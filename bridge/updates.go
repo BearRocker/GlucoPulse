@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const latestAPI = "https://api.github.com/repos/BearRocker/GlucoPulse/releases/latest"
@@ -55,11 +57,15 @@ func latestRelease(c *http.Client, beta bool) string {
 		return ""
 	}
 	defer res.Body.Close()
+	if res.StatusCode == 429 || (res.StatusCode == 403 && (res.Header.Get("X-RateLimit-Remaining") == "0" || res.Header.Get("Retry-After") != "")) {
+		return "LIMIT"
+	}
 	if res.StatusCode != http.StatusOK {
 		return ""
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, releaseLimit+1))
 	type release struct {
+		Body       string `json:"body"`
 		Tag        string `json:"tag_name"`
 		Draft      bool   `json:"draft"`
 		Prerelease bool   `json:"prerelease"`
@@ -79,36 +85,69 @@ func latestRelease(c *http.Client, beta bool) string {
 		}
 		items = []release{item}
 	}
-	best := ""
+	best, notes := "", ""
 	for _, r := range items {
 		v := strings.TrimPrefix(r.Tag, "v")
 		if r.Draft || !versionPattern.MatchString(v) || r.Prerelease != strings.Contains(v, "-beta.") || (!beta && r.Prerelease) {
 			continue
 		}
 		if best == "" || strings.HasPrefix(releaseStatus(best, v), "UPDATE ") {
-			best = v
+			best, notes = v, r.Body
+		}
+	}
+	if best != "" {
+		text := []rune(strings.TrimSpace(strings.Map(func(r rune) rune {
+			if r != '\n' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
+				return -1
+			}
+			return r
+		}, notes)))
+		if len(text) > 3000 {
+			text = append(text[:3000], '…')
+		}
+		if len(text) > 0 {
+			return best + "\t" + base64.StdEncoding.EncodeToString([]byte(string(text)))
 		}
 	}
 	return best
 }
 
-// Cache only a validated version, never a URL or release text.
+func updateResult(installed, metadata string) string {
+	version, notes, _ := strings.Cut(metadata, "\t")
+	result := releaseStatus(installed, version)
+	if strings.HasPrefix(result, "UPDATE ") && notes != "" && !strings.ContainsAny(notes, "\r\n") {
+		if _, err := base64.StdEncoding.DecodeString(notes); err == nil {
+			return result + "\t" + notes
+		}
+	}
+	return result
+}
+
+// Notes are display-only. Downloads still use the validated version and signed manifest.
 func checkRelease(installed string, manual bool, file string, now time.Time, fetch func() string) string {
 	if !versionPattern.MatchString(installed) {
 		return "ERROR"
 	}
 	if !manual && file != "" {
-		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && info.Size() <= 32 {
+		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && info.Size() <= 16384 {
 			age := now.Sub(info.ModTime())
 			if age >= 0 && age < 24*time.Hour {
-				if data, err := os.ReadFile(file); err == nil && versionPattern.Match(data) {
-					return releaseStatus(installed, string(data))
+				if data, err := os.ReadFile(file); err == nil {
+					if string(data) == "LIMIT" && age < time.Hour {
+						return "LIMIT"
+					}
+					if result := updateResult(installed, string(data)); result != "ERROR" {
+						return result
+					}
 				}
 			}
 		}
 	}
 	version := fetch()
-	result := releaseStatus(installed, version)
+	result := updateResult(installed, version)
+	if version == "LIMIT" {
+		result = "LIMIT"
+	}
 	if result != "ERROR" && file != "" {
 		if os.MkdirAll(filepath.Dir(file), 0700) == nil {
 			if tmp, err := os.CreateTemp(filepath.Dir(file), "release-"); err == nil {
@@ -132,7 +171,7 @@ func updateCommand(args []string) {
 	}
 	file := ""
 	if base, err := os.UserCacheDir(); err == nil {
-		file = filepath.Join(base, "GlucoPulseLink", "latest-version")
+		file = filepath.Join(base, "GlucoPulseLink", "latest-version-11")
 		if beta {
 			file += "-beta"
 		}

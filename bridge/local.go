@@ -28,12 +28,13 @@ const pairPort = "18763"
 const certName = "phone.glucopulse.invalid"
 
 type phoneState struct {
-	Wifi     string
-	Battery  int
-	Charging bool
-	Details  bool
-	Expiry   int64
-	Backup   bool
+	Wifi      string
+	Battery   int
+	Charging  bool
+	Details   bool
+	Expiry    int64
+	Backup    bool
+	SyncPause bool
 }
 
 func state(dir string) phoneState {
@@ -68,6 +69,7 @@ type ticket struct {
 type wifiHost struct {
 	sync.Mutex
 	dir, ip, cert string
+	pause         string
 	keys          map[string]ticket
 	identity      func(string) string
 }
@@ -193,16 +195,19 @@ func (s *session) learn(ip, id, offer string) {
 }
 
 type headerTransport struct {
-	base   http.RoundTripper
-	token  string
-	reply  http.Header
-	widget string
+	base          http.RoundTripper
+	token         string
+	reply         http.Header
+	widget, pause string
 }
 
 func (t *headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r.Header.Set("X-GP-Client", "19")
 	if t.widget != "" {
 		r.Header.Set("X-GP-Widget", t.widget)
+	}
+	if t.pause != "" {
+		r.Header.Set("X-GP-Pause", t.pause)
 	}
 	if t.token != "" {
 		r.Header.Set("Authorization", t.token)
@@ -213,28 +218,28 @@ func (t *headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	return res, e
 }
-func (s *session) fetch(c *http.Client, ip, id string, prefer bool, widget string) ([]byte, string, bool, string, string) {
+func (s *session) fetch(c *http.Client, ip, id string, prefer bool, widget, pause string) ([]byte, string, bool, http.Header) {
 	if prefer && ip == s.ip && id == s.id && time.Now().Before(s.expires) && nearby(s.wifi) {
 		wifi := client(nil)
 		wifi.Timeout = 4 * time.Second
 		transport := wifi.Transport.(*http.Transport)
 		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS13, ServerName: certName, RootCAs: s.roots}
 		transport.DialContext = (&net.Dialer{Timeout: 900 * time.Millisecond}).DialContext
-		tr := &headerTransport{base: transport, token: s.secret, widget: widget}
+		tr := &headerTransport{base: transport, token: s.secret, widget: widget, pause: pause}
 		wifi.Transport = tr
 		data, status := requestSamples(wifi, "https://"+s.wifi+":"+wifiPort+path, false, true)
 		if status != "OFFLINE" && status != "DENIED" {
-			return data, status, true, tr.reply.Get("X-GP-State"), tr.reply.Get("X-GP-Widget")
+			return data, status, true, tr.reply
 		}
 	}
 	remote := *c
-	tr := &headerTransport{base: c.Transport, widget: widget}
+	tr := &headerTransport{base: c.Transport, widget: widget, pause: pause}
 	remote.Transport = tr
 	data, status := requestSamples(&remote, "http://"+ip+":"+port+path, false, true)
 	if status != "OFFLINE" {
 		s.learn(ip, id, tr.reply.Get("X-GP-Wifi"))
 	}
-	return data, status, false, tr.reply.Get("X-GP-State"), tr.reply.Get("X-GP-Widget")
+	return data, status, false, tr.reply
 }
 
 // The desktop listens inside tsnet only. Consumption is atomic and short-lived.

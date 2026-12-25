@@ -63,4 +63,5 @@
     <string name="current">"No newer release"</string>
     <string name="update_failed">"Check failed"</string>
     <string name="new_release">"Update available"</string>
+    <string name="github_limit">"GitHub request limit reached. Try again in an hour."</string>
 </resources>

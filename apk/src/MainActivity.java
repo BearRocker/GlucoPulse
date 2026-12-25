@@ -277,6 +277,7 @@ public final class MainActivity extends Activity {
         preference(direct,"wifi19",tr("Allow encrypted Wi-Fi","Разрешить защищённый Wi-Fi"));
         label(direct,tr("First connect through Tailscale. Selected computers can switch to Wi-Fi automatically.",
             "Первое подключение через Tailscale. Выбранные компьютеры смогут автоматически перейти на Wi-Fi."),13,SOFT,false,4);
+        preference(direct,"syncPause",tr("Allow selected computers to sync snoozes","Разрешить выбранным ПК синхронизацию отсрочек"));
         preference(direct,"details19",tr("Share battery and sensor date","Передавать заряд и дату сенсора"));
         TextView expiry=label(direct,expiryLabel(),14,SOFT,false,6);
         button(direct,tr("Set sensor end time","Указать окончание работы сенсора"),false,v->{
@@ -320,12 +321,26 @@ public final class MainActivity extends Activity {
         });
         label(source,tr("Optional. Requires Content Provider in xDrip+. This may allow other apps to read data. Keep write access off.",
             "Необязательно. Нужен Content Provider в xDrip+. Другие приложения тоже могут получить доступ к данным. Не включайте запись."),13,SOFT,false,6);
+        button(source,tr("Run connection checks","Проверить подключение"),false,v->{
+            showChecks=true;testSensor();
+        });
         button(source,tr("Diagnostics","Диагностика"),false,v->diagnostics());
         help=label(source,getString(R.string.instructions),14,SOFT,false,8);
         help.setVisibility(View.GONE);
         LinearLayout alerts=card();
         label(alerts,tr("xDrip+ service alerts","Уведомления о сбоях xDrip+"),17,WHITE,true,0);
         preference(alerts,"sourceAlerts",tr("Remind me about outages","Напоминать о сбоях"));
+        button(alerts,tr("Test outage notification","Проверить уведомление о сбое"),false,v->{
+            NotificationManager nm=getSystemService(NotificationManager.class);
+            LinkService.createAlertChannels(this,nm);
+            String channel=LinkService.alertChannel(prefs);
+            if(!nm.areNotificationsEnabled() || nm.getNotificationChannel(channel).getImportance()==NotificationManager.IMPORTANCE_NONE){
+                toast(tr("Allow notifications in Android settings","Разрешите уведомления в настройках Android"));return;
+            }
+            nm.notify(21,new Notification.Builder(this,channel).setSmallIcon(R.drawable.status)
+                .setContentTitle(tr("GlucoPulse · Test","GlucoPulse · Тест"))
+                .setContentText(tr("Simulated xDrip+ outage","Имитация сбоя xDrip+")).setTimeoutAfter(30000).build());
+        });
         button(alerts,tr("Repeat (minutes)","Повтор (минуты)"),false,v->{
             String[] values={"5","10","15","30","60"};
             new AlertDialog.Builder(this).setSingleChoiceItems(values,java.util.Arrays.asList(values).indexOf(""+prefs.getInt("sourceRepeat",15)),(d,i)->{
@@ -384,7 +399,7 @@ public final class MainActivity extends Activity {
             String version=Updates.available;
             if(version.isEmpty())return;
             new AlertDialog.Builder(this).setTitle("GlucoPulse "+version)
-                .setMessage(tr("Download and verify the update? Android will ask you to confirm installation. If prompted, allow installs and tap again.",
+                .setMessage((Updates.notes.isEmpty()?"":Updates.notes+"\n\n")+tr("Download and verify the update? Android will ask you to confirm installation. If prompted, allow installs and tap again.",
                 "Скачать и проверить обновление? Android попросит подтвердить установку. Если потребуется разрешение, выдайте его и повторите нажатие."))
                 .setPositiveButton(android.R.string.ok,(d,w)->Updates.install(this,version))
                 .setNegativeButton(android.R.string.cancel,null).show();
@@ -414,6 +429,24 @@ public final class MainActivity extends Activity {
     private String idleLabel(){
         return tr("Auto-stop · ","Автоотключение · ")+(prefs.getBoolean("autoStop",true)?
             prefs.getInt("idleMinutes",20)+tr(" min"," мин"):tr("Never","Никогда"));
+    }
+    private boolean showChecks;
+    private void checks(String result,boolean fresh){
+        boolean selected=false;
+        try{selected=Devices.active(Devices.load(this));}catch(Exception e){toast(getString(R.string.storage));return;}
+        boolean wifi=prefs.getBoolean("wifi19",false);
+        boolean notifications=getSystemService(NotificationManager.class).areNotificationsEnabled();
+        boolean recent=LinkService.lastRequest>0 && SystemClock.elapsedRealtime()-LinkService.lastRequest<360000;
+        String text="1. xDrip+ · "+result+(fresh?"":"\n"+getString(R.string.instructions))+
+            "\n\n2. Tailscale · "+getString(LinkService.text)+
+            (LinkService.running && !LinkService.phone.isEmpty()?"":tr("\nStart sharing and sign in.","\nВключите передачу и войдите в аккаунт."))+
+            "\n\n3. Wi-Fi · "+(!wifi?tr("Optional, off","Выключен, необязателен"):PhoneInfo.wifi(this).isEmpty()?
+                tr("Connect to a private Wi-Fi network","Подключитесь к частной сети Wi-Fi"):tr("Private address available","Есть локальный адрес"))+
+            "\n\n4. "+tr("Desktop access","Доступ ПК")+" · "+(!selected?tr("Select a paired computer","Выберите привязанный ПК"):
+                recent?tr("Recent request","Есть свежий запрос"):tr("Press Refresh on your computer","Нажмите «Обновить» на ПК"))+
+            "\n\n5. "+tr("Notifications","Уведомления")+" · "+(notifications?"✓":tr("Allow in Android settings","Разрешите в настройках Android"));
+        new AlertDialog.Builder(this).setTitle(tr("Connection checks","Проверка подключения")).setMessage(text)
+            .setPositiveButton(android.R.string.ok,null).setNeutralButton(tr("Retry","Повторить"),(d,w)->{showChecks=true;testSensor();}).show();
     }
     private void diagnostics(){
         android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
@@ -515,6 +548,7 @@ public final class MainActivity extends Activity {
                 boolean fresh=result.startsWith(getString(R.string.received));
                 boolean online=fresh||result.equals(getString(R.string.empty))||result.equals(getString(R.string.stale));
                 help.setVisibility(online?View.GONE:View.VISIBLE);
+                if(showChecks){showChecks=false;checks(result,fresh);}
                 sensor.setText(result);sensor.setTextColor(fresh?MINT:ORANGE);
                 if(!fresh){
                     ui.postDelayed(recheck,retrySeconds*1000L);

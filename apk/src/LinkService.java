@@ -44,6 +44,14 @@ public final class LinkService extends Service {
             idle.postDelayed(warnSource,warnings.delay(SystemClock.elapsedRealtime(),snoozeUntil,p.getInt("sourceRepeat",15)));
         }
     }
+    static String alertChannel(SharedPreferences p){
+        java.util.Calendar clock=java.util.Calendar.getInstance();
+        int day=clock.get(java.util.Calendar.DAY_OF_WEEK);
+        String key=day==1||day==7?"weekend":"weekday";
+        int minute=clock.get(java.util.Calendar.HOUR_OF_DAY)*60+clock.get(java.util.Calendar.MINUTE);
+        int start=p.getInt(key+"From",1320),end=p.getInt(key+"To",420);
+        return p.getBoolean(key,false) && (start<=end?minute>=start&&minute<end:minute>=start||minute<end)?"quiet":"source";
+    }
     private void warn(){
         SharedPreferences p=getSharedPreferences("link",0);
         if(!p.getBoolean("sourceAlerts",true))return;
@@ -52,15 +60,9 @@ public final class LinkService extends Service {
         }
         if(sourceError!=0 && running){
             String warning=Language.localized(this).getString(sourceError);
-            java.util.Calendar clock=java.util.Calendar.getInstance();
-            int day=clock.get(java.util.Calendar.DAY_OF_WEEK);
-            String key=day==1||day==7?"weekend":"weekday";
-            int minute=clock.get(java.util.Calendar.HOUR_OF_DAY)*60+clock.get(java.util.Calendar.MINUTE);
-            int start=p.getInt(key+"From",1320),end=p.getInt(key+"To",420);
-            boolean quiet=p.getBoolean(key,false) && (start<=end?minute>=start&&minute<end:minute>=start||minute<end);
             PendingIntent pause=PendingIntent.getService(this,19,new Intent(this,LinkService.class).setAction("pauseAlert"),PendingIntent.FLAG_IMMUTABLE);
             event(Diagnostics.Event.WARNING);
-            this.nm.notify(18,new Notification.Builder(this,quiet?"quiet":"source")
+            this.nm.notify(18,new Notification.Builder(this,alertChannel(p))
                 .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,Language.current(this).equals("ru")?"Отложить на 15 мин":"Snooze 15 min",pause).build())
                 .setContentTitle("GlucoPulse · xDrip+").setContentText(warning)
                 .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE))
@@ -133,7 +135,10 @@ public final class LinkService extends Service {
         NotificationChannel channel=new NotificationChannel(CHANNEL,Language.localized(this).getString(R.string.channel),NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         nm.createNotificationChannel(channel);
-        NotificationChannel quiet=new NotificationChannel("quiet","xDrip+ · "+(Language.current(this).equals("ru")?"Тихо":"Quiet"),NotificationManager.IMPORTANCE_LOW);
+        createAlertChannels(this,nm);
+    }
+    static void createAlertChannels(Context c,NotificationManager nm){
+        NotificationChannel quiet=new NotificationChannel("quiet","xDrip+ · "+(Language.current(c).equals("ru")?"Тихо":"Quiet"),NotificationManager.IMPORTANCE_LOW);
         quiet.setSound(null,null);nm.createNotificationChannel(quiet);
         nm.createNotificationChannel(new NotificationChannel("source","xDrip+",NotificationManager.IMPORTANCE_DEFAULT));
     }

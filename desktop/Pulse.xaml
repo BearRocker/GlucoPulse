@@ -89,7 +89,7 @@
     <CheckBox x:Name="autoUpdates" MinHeight="38" Margin="0,8,0,0" VerticalContentAlignment="Center" IsChecked="True"/>
     <DockPanel>
      <Button x:Name="checkUpdates" DockPanel.Dock="Right" MinWidth="105" MinHeight="34" Background="{DynamicResource ControlBrush}"/>
-     <TextBlock x:Name="updateState" VerticalAlignment="Center" Opacity=".85" AutomationProperties.LiveSetting="Polite"/>
+     <TextBlock x:Name="updateState" TextWrapping="Wrap" VerticalAlignment="Center" Opacity=".85" AutomationProperties.LiveSetting="Polite"/>
     </DockPanel>
    </StackPanel>
   </StackPanel>

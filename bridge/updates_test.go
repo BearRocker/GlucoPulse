@@ -53,6 +53,8 @@ func TestReleaseMetadata(t *testing.T) {
 		{200, `{"tag_name":"v2.0.0","prerelease":true}`, ""},
 		{200, `{"tag_name":"v1.8.0-beta"}`, ""},
 		{200, "invalid", ""}, {200, strings.Repeat(" ", releaseLimit) + `{"tag_name":"v2.0.0"}`, ""},
+		{200, `{"tag_name":"v1.10.0","body":"Hi\n!"}`, "1.10.0\tSGkKIQ=="},
+		{429, "", "LIMIT"},
 		{403, `{"tag_name":"v2.0.0"}`, ""},
 	} {
 		c := &http.Client{Transport: syntheticTransport(func(r *http.Request) (*http.Response, error) {
@@ -91,5 +93,27 @@ func TestBeta(t *testing.T) {
 	})}
 	if got := latestRelease(c, true); got != "1.10.0-beta.2" {
 		t.Fatal(got)
+	}
+}
+
+func TestNotesAndLimit(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "notes")
+	check := func(s string) string {
+		return checkRelease("1.10.0", false, file, time.Now(), func() string { return s })
+	}
+	if check("LIMIT") != "LIMIT" || check("1.11.0") != "LIMIT" {
+		t.Fatal("rate limit")
+	}
+	past := time.Now().Add(-65 * time.Minute)
+	if err := os.Chtimes(file, past, past); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if got := check("1.11.0\tSGkKIQ=="); got != "UPDATE 1.11.0\tSGkKIQ==" {
+			t.Fatal(got)
+		}
+	}
+	if updateResult("1.11.0", "1.11.0\tSGkKIQ==") != "CURRENT" {
+		t.Fatal("notes without update")
 	}
 }

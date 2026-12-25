@@ -73,11 +73,34 @@ func TestHistoryNegotiation(t *testing.T) {
 
 func TestDayStats(t *testing.T) {
 	rows := []reading{{90000000, 180, ""}, {89700000, 108, ""}, {89100000, 72, ""}, {87000000, 108, ""}, {1, 360, ""}}
-	b, _ := json.Marshal(rows)
-	if got := dayStats(b, "40", "100", 90000000); got != "6.5 4.0 10.0 33% 00:15" {
+	if got := summary(rows, 40, 100, 90000000, 24); got != "6.5 4.0 10.0 33% 00:15 67% 0% 33.5% 1" {
 		t.Fatal(got)
 	}
-	if dayStats(b, "40", "100", 86999999) != "" {
+	if summary(rows, 40, 100, 86999999, 24) != "" {
 		t.Fatal("future samples")
+	}
+}
+
+func TestArchive(t *testing.T) {
+	dir := t.TempDir()
+	const now = int64(40 * 86400000)
+	first := []reading{{now - 1000, 100, "Flat"}, {now - 32*86400000, 90, ""}, {now + 1, 88, ""}}
+	a, e := mergeHistory(dir, "phone", first, now)
+	if e != nil || len(a) != 1 || a[0].Direction != "" {
+		t.Fatal(a, e)
+	}
+	b, e := mergeHistory(dir, "phone", []reading{{now, 123, ""}, {now - 1000, 99, ""}}, now)
+	if e != nil || len(b) != 2 || b[1].SGV != 99 {
+		t.Fatal(b, e)
+	}
+	c, e := mergeHistory(dir, "other", nil, now)
+	if e != nil || len(c) != 0 {
+		t.Fatal(c, e)
+	}
+	if _, err := mergeHistory(filepath.Join(dir, "off"), "phone", first, now); err == nil {
+		t.Fatal("write without consent")
+	}
+	if got := summary([]reading{{now, 108, ""}, {now - 300000, 180, ""}}, 40, 100, now, 720); got != "8.0 6.0 10.0 0% 00:05 0% 100% 25.0% 0" {
+		t.Fatal(got)
 	}
 }
