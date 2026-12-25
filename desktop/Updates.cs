@@ -7,7 +7,7 @@ using Timer = System.Windows.Threading.DispatcherTimer;
 
 public partial class Pulse {
     readonly Timer updateTimer=new Timer {Interval=TimeSpan.FromHours(1)};
-    const string installed="1.11.0-beta.1";
+    const string installed="1.10.1-beta.1";
     string available="",checkStatus="",notes="";
     bool checking;
 

@@ -1,6 +1,8 @@
-# GlucoPulse Link 1.11.0 Beta 1
+# GlucoPulse Link 1.10.1 Beta 1
 
-**Тестовая версия.** Ссылки на скачивание и основная инструкция ниже относятся к стабильной 1.8.0. Для проверки новых функций установите 1.11.0-beta.1 на телефон и компьютеры.
+[Скачать бета-версию / Download Beta 1](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.10.1-beta.1)
+
+**Тестовая версия.** Ссылки на скачивание в разделе 1.8.0 и основная инструкция ниже относятся к стабильной 1.8.0. Для проверки новых функций установите 1.10.1-beta.1 на телефон и компьютеры.
 
 - **История на компьютере.** В «Оповещениях и диагностике» включите «Хранить историю за 30 дней на компьютере». Архив накапливается с момента включения. Android может передать до суток прошлых замеров. На компьютере доступны периоды 3, 7, 14 и 30 дней. Колёсико меняет масштаб, перетаскивание перемещает увеличенный участок. Сводка относится ко всему выбранному периоду, в часовом режиме — к суткам. Стрелки показывают долю времени у нижнего порога и ниже, у верхнего порога и выше. CV — стандартное отклонение в процентах от среднего. «Пропуски» — число разрывов длиннее 10 минут.
 - **Хранение.** Время и значения сохраняются в пользовательском кэше без дополнительного шифрования. Система может очистить кэш. При получении данных архив очищается от замеров старше 30 дней. Успешное подключение другого телефона заменяет прежнюю историю. Отключите опцию и подтвердите удаление, чтобы стереть архив. Архив не участвует в оповещениях.
@@ -20,7 +22,7 @@
 4. Задайте часы тишины отдельно для будней и выходных. На компьютере доступны повторы по типам, нарастание звука для некритичных событий, журнал и отмена паузы. На Android эти напоминания касаются сбоев источника. Громкостью управляет система, за предупреждения о сахаре на телефоне отвечает xDrip+.
 5. Если доступна более новая версия, подтвердите загрузку. Перед установкой GlucoPulse проверит подпись списка файлов и контрольную сумму. Если проверка не прошла, установка не начнётся.
 
-**Preview build.** Downloads and the main guide below cover stable 1.8.0. Install 1.11.0-beta.1 on the phone and computers to try these features.
+**Preview build.** Downloads and the main guide below cover stable 1.8.0. Install 1.10.1-beta.1 on the phone and computers to try these features.
 
 - **Desktop history.** Enable “Save 30 days locally” in “Alerts & diagnostics”. History builds up from activation, with up to 24 hours of initial data from Android. Select 3, 7, 14 or 30 days. Zoom with the wheel and drag to pan. Statistics cover the whole selected period, or 24 hours in hourly mode. Arrows indicate the percentage of covered time at or beyond each threshold. CV is the population standard deviation as a percentage of the mean. Gaps count intervals longer than ten minutes.
 - **Storage.** Readings and timestamps are saved in the user cache without additional encryption. The OS may clear the cache. New data prunes readings older than 30 days. Connecting to a different phone successfully replaces the archive. Disable the option and confirm deletion to erase it. Cached samples never trigger alerts.

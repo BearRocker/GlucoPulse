@@ -1,3 +1,27 @@
+# GlucoPulse Link 1.10.1 Beta 1
+
+## Русский
+
+**Установите 1.10.1 Beta 1 на телефон и компьютер.** Выберите GlucoPulse-Link.apk для Android ARM64, GlucoPulse-Setup.exe для Windows x64 или GlucoPulse-macOS.dmg для Mac с Apple Silicon или Intel. При переходе с 1.8.0 или 1.9.0 Alpha скачайте файлы вручную. Оставьте оповещения xDrip+ включёнными.
+
+- **История и графики.** На компьютере можно включить локальный архив за 30 дней. Доступны графики за 3, 7, 14 и 30 дней, масштабирование колёсиком и перемещение по графику. Сводка показывает время в диапазоне, выше и ниже порогов, вариабельность и пропуски.
+- **Виджет.** Мини-график, цветная рамка, три палитры, время ответа и маршрут. Заряд и срок сенсора передаются с разрешения на Android.
+- **Уведомления.** Тесты по типам событий, напоминания о заряде и сроке сенсора. Синхронизация оформления и отсрочек через телефон включается отдельно. Отсрочку получают только подключённые компьютеры с тем же событием при следующем опросе.
+- **Диагностика и обновления.** Проверка связи, восстановление после сна и смены сети, заметки к выпуску и обработка лимитов GitHub. Для будущих бет включите «Получать обновления из Beta» на каждом устройстве.
+
+Архив выключен по умолчанию. Он накапливается постепенно в пользовательском кэше без дополнительного шифрования. Установщик Windows подписан самоподписанным сертификатом, приложение macOS имеет локальную подпись без нотарификации.
+
+## English
+
+**Install 1.10.1 Beta 1 on both phone and computer.** Use the APK on Android ARM64, EXE on Windows x64 or DMG on Apple Silicon and Intel Macs. Download manually from 1.8.0 or 1.9.0 Alpha. Keep xDrip+ alerts enabled.
+
+- **History and charts.** Optional 30-day local archive, 3/7/14/30-day charts, zoom and pan. Summaries include time in, above and below range, variability and gaps.
+- **Widget.** Sparkline, status border, three palettes, latency and route. Battery and sensor end date require permission on Android.
+- **Alerts.** Test individual events and enable battery and sensor reminders. Widget sync and snooze sync are separate options. Participating computers apply a snooze on the next poll only for the matching event.
+- **Diagnostics and updates.** Connection checks, recovery after wake and network changes, release notes and GitHub rate-limit handling. Enable “Receive Beta updates” on each device for future betas.
+
+The archive is off by default. It builds up in the user cache without additional encryption. Windows uses a self-signed certificate. The Mac app is ad hoc signed and has not been notarized.
+
 # GlucoPulse Link 1.8.0
 
 ## Русский

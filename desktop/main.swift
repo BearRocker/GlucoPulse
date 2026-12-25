@@ -1926,7 +1926,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
 }
 #if TEST
 let transportTest=Model()
-transportTest.receiveUpdate("UPDATE 1.11.0-beta.2\tSGkKIQ==")
+transportTest.receiveUpdate("UPDATE 1.10.1-beta.2\tSGkKIQ==")
 precondition(transportTest.releaseNotes=="Hi\n!")
 transportTest.receiveUpdate("LIMIT")
 precondition(transportTest.updateState=="GitHub limit. Retry in an hour.")

@@ -74,7 +74,10 @@ func TestBeta(t *testing.T) {
 		{"1.10.0-beta.2", "1.10.0-beta.10", "UPDATE 1.10.0-beta.10"},
 		{"1.10.0-beta.2", "1.10.0", "UPDATE 1.10.0"},
 		{"1.10.0", "1.10.0-beta.3", "CURRENT"},
-		{"1.10.0", "1.11.0-alpha.1", "ERROR"},
+		{"1.10.0", "1.10.1-alpha.1", "ERROR"},
+		{"1.10.0-beta.1", "1.10.1-beta.1", "UPDATE 1.10.1-beta.1"},
+		{"1.10.1-beta.1", "1.10.1-beta.1", "CURRENT"},
+		{"1.10.1-beta.1", "1.10.1", "UPDATE 1.10.1"},
 	} {
 		if releaseStatus(tc[0], tc[1]) != tc[2] {
 			t.Fatal(tc)
@@ -101,7 +104,7 @@ func TestNotesAndLimit(t *testing.T) {
 	check := func(s string) string {
 		return checkRelease("1.10.0", false, file, time.Now(), func() string { return s })
 	}
-	if check("LIMIT") != "LIMIT" || check("1.11.0") != "LIMIT" {
+	if check("LIMIT") != "LIMIT" || check("1.10.1") != "LIMIT" {
 		t.Fatal("rate limit")
 	}
 	past := time.Now().Add(-65 * time.Minute)
@@ -109,11 +112,11 @@ func TestNotesAndLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if got := check("1.11.0\tSGkKIQ=="); got != "UPDATE 1.11.0\tSGkKIQ==" {
+		if got := check("1.10.1\tSGkKIQ=="); got != "UPDATE 1.10.1\tSGkKIQ==" {
 			t.Fatal(got)
 		}
 	}
-	if updateResult("1.11.0", "1.11.0\tSGkKIQ==") != "CURRENT" {
+	if updateResult("1.10.1", "1.10.1\tSGkKIQ==") != "CURRENT" {
 		t.Fatal("notes without update")
 	}
 }
