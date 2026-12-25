@@ -70,3 +70,14 @@ func TestHistoryNegotiation(t *testing.T) {
 		}
 	}
 }
+
+func TestDayStats(t *testing.T) {
+	rows := []reading{{90000000, 180, ""}, {89700000, 108, ""}, {89100000, 72, ""}, {87000000, 108, ""}, {1, 360, ""}}
+	b, _ := json.Marshal(rows)
+	if got := dayStats(b, "40", "100", 90000000); got != "6.5 4.0 10.0 33% 00:15" {
+		t.Fatal(got)
+	}
+	if dayStats(b, "40", "100", 86999999) != "" {
+		t.Fatal("future samples")
+	}
+}

@@ -26,6 +26,7 @@
    <StackPanel x:Name="history" Visibility="Collapsed">
     <UniformGrid x:Name="periods" Rows="1"/>
     <Canvas x:Name="chart" Width="254" Height="82" Background="Transparent" Margin="0,10,0,4"/>
+    <TextBlock x:Name="stats" TextWrapping="Wrap" FontSize="12" Margin="0,3"/>
     <TextBlock x:Name="hint" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8"/>
    </StackPanel>
    <Grid Height="40">

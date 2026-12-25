@@ -74,9 +74,23 @@ func TestLocal19(t *testing.T) {
 	if tr.reply.Get("X-GP-Wifi") != "" || tr.reply.Get("X-GP-State") != "-1 false 0 EMPTY false" {
 		t.Fatal("disclosure")
 	}
+	tr.widget = "?1,3,0,1,1"
+	poll("")
+	if tr.reply.Get("X-GP-Widget") != "1,3,0,1,1" {
+		t.Fatal("seed")
+	}
+	tr.widget = "2,24,2,0,1"
+	poll("")
+	if h.widget("?1,1,0,0,0") != tr.widget || h.widget("1,2,3,4,5") != "" {
+		t.Fatal("sync")
+	}
 	tr.token = ""
 	poll("DENIED")
 	tr.token = s.secret
+	tr.widget = "0,1,0,0,0"
 	write("devices.json", "{}")
 	poll("DENIED")
+	if h.widget("?1,1,0,0,0") != "2,24,2,0,1" {
+		t.Fatal("unauthorized write")
+	}
 }

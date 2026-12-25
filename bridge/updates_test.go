@@ -61,8 +61,35 @@ func TestReleaseMetadata(t *testing.T) {
 			}
 			return &http.Response{StatusCode: tc.code, Body: io.NopCloser(strings.NewReader(tc.body)), Header: make(http.Header), Request: r}, nil
 		})}
-		if got := latestRelease(c); got != tc.want {
+		if got := latestRelease(c, false); got != tc.want {
 			t.Fatal(got)
 		}
+	}
+}
+
+func TestBeta(t *testing.T) {
+	for _, tc := range [][3]string{
+		{"1.10.0-beta.2", "1.10.0-beta.10", "UPDATE 1.10.0-beta.10"},
+		{"1.10.0-beta.2", "1.10.0", "UPDATE 1.10.0"},
+		{"1.10.0", "1.10.0-beta.3", "CURRENT"},
+		{"1.10.0", "1.11.0-alpha.1", "ERROR"},
+	} {
+		if releaseStatus(tc[0], tc[1]) != tc[2] {
+			t.Fatal(tc)
+		}
+	}
+	c := &http.Client{Transport: syntheticTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/repos/BearRocker/GlucoPulse/releases" {
+			t.Fatal(r.URL)
+		}
+		body := "[" + strings.Join([]string{
+			`{"tag_name":"v3.0.0-alpha.1","prerelease":true}`,
+			`{"tag_name":"v2.0.0-beta.2","prerelease":true,"draft":true}`,
+			`{"tag_name":"v1.10.0-beta.2","prerelease":true}`,
+			`{"tag_name":"v1.9.0"}`}, ",") + "]"
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	if got := latestRelease(c, true); got != "1.10.0-beta.2" {
+		t.Fatal(got)
 	}
 }

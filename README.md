@@ -1,6 +1,14 @@
-# GlucoPulse Link 1.9.0 · Preview
+# GlucoPulse Link 1.10.0 Beta 1
 
-**Тестовая версия.** Ссылки на скачивание и основная инструкция ниже относятся к стабильной 1.8.0. Для проверки новых функций установите сборки 1.9.0 на оба устройства.
+**Тестовая версия.** Ссылки на скачивание и основная инструкция ниже относятся к стабильной 1.8.0. Для проверки новых функций установите 1.10.0-beta.1 на телефон и компьютеры.
+
+- **Обновления.** Галочка «Получать обновления из Beta» на каждом устройстве добавляет бета-версии к стабильным выпускам. Альфы исключены. По умолчанию галочка снята. Отключение не откатывает установленную версию.
+- **График.** Включите историю на телефоне. Наведите курсор на замер, чтобы увидеть время и значение. Сводка за последние 24 часа показывает среднее по замерам, минимум, максимум и долю учтённого времени строго между порогами виджета. До следующего замера учитывается предыдущее значение. Интервалы длиннее 10 минут пропускаются. «Учтено» показывает длительность в часах и минутах.
+- **Виджет.** В разделе «Оповещения и диагностика» выберите палитру, скройте разницу или сводку. Для синхронизации включите «Синхронизировать виджет через телефон» на каждом компьютере. Первый компьютер сохраняет на телефоне режим, период графика, палитру и видимость разницы и сводки. Остальные получают их при следующем запросе. При одновременных изменениях действует последняя запись. Пороги и звуки остаются локальными.
+- **Напоминания.** Включите «Передавать заряд и дату сенсора» на Android и напоминания на компьютере. При заряде до 20% включительно без зарядки, в последние сутки и по достижении указанной даты появится напоминание. Оно ждёт обычного показания без активного предупреждения.
+- **Связь.** После сна и смены сети подключение восстанавливается автоматически. В журнале видны события сети и задержки перед повторными попытками.
+
+### Настройка связи и уведомлений
 
 1. Войдите в одну сеть Tailscale на обоих устройствах через GlucoPulse. На Android начните настройку или добавление компьютера. Дождитесь поля для адреса. На компьютере откройте QR-код в настройках. На телефоне нажмите «Сканировать QR-код компьютера», разрешите камеру и подтвердите адрес. Сохраните подставленный адрес телефона на компьютере. Код одноразовый, действует две минуты. Можно по-прежнему ввести адрес вручную.
 2. Для прямой передачи в одной сети включите на телефоне «Разрешить защищённый Wi-Fi» и оставьте приоритет Wi-Fi на компьютере. По умолчанию телефон не открывает локальный порт. Компьютер получает параметры через Tailscale, затем пробует TLS 1.3 по локальной сети. Если прямой путь недоступен, приложение возвращается к Tailscale. Он нужен при запуске и для обновления доступа примерно каждые 29 минут. VPN и гостевые сети могут блокировать связь. Не открывайте порты на роутере.
@@ -8,7 +16,15 @@
 4. Задайте часы тишины отдельно для будней и выходных. На компьютере доступны повторы по типам, нарастание звука для некритичных событий, журнал и отмена паузы. На Android эти напоминания касаются сбоев источника. Громкостью управляет система, за предупреждения о сахаре на телефоне отвечает xDrip+.
 5. Если доступна более новая версия, подтвердите загрузку. Перед установкой GlucoPulse проверит подпись списка файлов и контрольную сумму. Если проверка не прошла, установка не начнётся.
 
-**Preview build.** Downloads and the main guide below cover stable 1.8.0. Install 1.9.0 on both devices to try these features.
+**Preview build.** Downloads and the main guide below cover stable 1.8.0. Install 1.10.0-beta.1 on the phone and computers to try these features.
+
+- **Updates.** Enable “Receive Beta updates” on each device to include betas alongside stable releases. Alphas are excluded. Turning the option off does not downgrade the app.
+- **Chart.** Enable history on Android. Hover over a sample for its time and value. The rolling 24-hour summary shows the sample mean, minimum, maximum and percentage of covered time strictly between your widget thresholds. Each reading covers the interval to the next one. Gaps over ten minutes are excluded. Covered time is shown in hours and minutes.
+- **Widget.** Open “Alerts & diagnostics” to choose a palette or hide the delta or summary. Enable “Sync widget via phone” on each computer. The first computer seeds the phone with the view, chart period, palette and visibility of the delta and summary. Other computers pick these up at the next poll. The last write wins. Thresholds and sounds stay local.
+- **Reminders.** Enable “Share battery and sensor date” on Android and reminders on desktop. Reminders cover battery at or below 20% while unplugged, the last 24 hours and the manual sensor end date. They wait for an in-range reading without an active alert.
+- **Connection.** Automatic recovery after wake and network changes logs network events and retry delays.
+
+### Connection and alert setup
 
 1. Sign in to the same Tailscale network in both apps. Start setup or add a computer on Android. Wait for the address field. Open the QR code in desktop settings, tap **Scan computer QR code** on Android, allow camera access and confirm the address. Save the detected phone address on the computer. Each code works once for two minutes. Manual entry remains available.
 2. On the same network, enable **Allow encrypted Wi-Fi** on Android and keep Wi-Fi preferred on the computer. Local access is off by default. The computer obtains access through Tailscale, tries local TLS 1.3 and falls back to Tailscale if needed. Tailscale is required at startup and for renewal about every 29 minutes. VPNs and guest networks may block traffic. Do not forward router ports.

@@ -56,6 +56,44 @@ enum QuietHours {
 }
 
 final class Model: ObservableObject {
+    @Published var palette=UserDefaults.standard.integer(forKey:"palette"){
+        didSet{UserDefaults.standard.set(palette,forKey:"palette")}
+    }
+    @Published var hideDelta=UserDefaults.standard.bool(forKey:"hideDelta"){
+        didSet{UserDefaults.standard.set(hideDelta,forKey:"hideDelta")}
+    }
+    @Published var hideStats=UserDefaults.standard.bool(forKey:"hideStats"){
+        didSet{UserDefaults.standard.set(hideStats,forKey:"hideStats")}
+    }
+    @Published var syncWidget=UserDefaults.standard.bool(forKey:"syncWidget"){
+        didSet{UserDefaults.standard.set(syncWidget,forKey:"syncWidget");synced="";poll()}
+    }
+    @Published var synced=""
+    var sent=""
+    var profile:String{"\(mode),\(hours),\(palette),\(hideDelta ? 0:1),\(hideStats ? 0:1)"}
+    func widgetRequest()->String{
+        sent=syncWidget ? profile:""
+        if sent.isEmpty{return ""}
+        return (synced.isEmpty || synced==sent ? "?":"")+sent
+    }
+    func applyWidget(_ value:String){
+        guard syncWidget,profile==sent,value.wholeMatch(of:#/[0-2],(1|3|6|12|24),[0-2],[01],[01]/#) != nil else{return}
+        if value != profile{
+            let v=value.split(separator:",").compactMap{Int($0)}
+            mode=v[0];hours=v[1];palette=v[2];hideDelta=v[3]==0;hideStats=v[4]==0
+        }
+        synced=value
+    }
+    @Published var stats:[String]=[]
+    @Published var reminders=UserDefaults.standard.bool(forKey:"phoneReminders"){
+        didSet{UserDefaults.standard.set(reminders,forKey:"phoneReminders");warned=[]}
+    }
+    var warned=Set<String>(),warnings=[String]()
+    func remind(){
+        guard reminders,result.normal,last=="In range",popup==nil,let name=warnings.first(where:{!warned.contains($0)}) else{return}
+        warned.insert(name)
+        alert(name,name=="Phone battery low" ? tr("Phone")+" ≤ 20%":tr("Sensor end (manual)"))
+    }
     @Published var zoom=UserDefaults.standard.object(forKey:"zoom18") as? Double ?? 1 {
         didSet{UserDefaults.standard.set(zoom,forKey:"zoom18")}
     }
@@ -166,7 +204,13 @@ final class Model: ObservableObject {
         guard samples.count>=2,samples[0].date-samples[1].date<=600000 else{return ""}
         return String(format:"%+.1f",Double(samples[0].sgv-samples[1].sgv)/18)
     }
-    let installed=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.0.0"
+    let installed=releaseVersion(Bundle.main) ?? "0.0.0"
+    @Published var beta=UserDefaults.standard.bool(forKey:"betaUpdates"){
+        didSet{
+            UserDefaults.standard.set(beta,forKey:"betaUpdates")
+            available="";updateState="";checkUpdates()
+        }
+    }
     @Published var available=""
     @Published var updateState=""
     @Published var checking=false
@@ -207,6 +251,12 @@ final class Model: ObservableObject {
             let end=Date(timeIntervalSince1970:expiry)
             text+="\n"+tr("Sensor end (manual)")+" "+end.formatted()+" · "+end.formatted(.relative(presentation:.numeric))
         }
+        warnings=[]
+        if battery>=0 && battery<=20 && v[4]=="false"{warnings.append("Phone battery low")}
+        if expiry>0 && expiry-Date().timeIntervalSince1970<=86400{
+            warnings.append(expiry<=Date().timeIntervalSince1970 ? "Sensor end date reached":"Sensor ends within 24 h")
+        }
+        if v[6] != "UNKNOWN"{warned.formIntersection(warnings)}
         phoneInfo=text
     }
     func repeatDelay(_ event:String)->Double{
@@ -270,11 +320,11 @@ final class Model: ObservableObject {
     func checkUpdates(manual:Bool=false){
         guard !checking,manual || dailyUpdates,let app=Bundle.main.executableURL else{return}
         checking=true
-        let version=installed
+        let version=installed, includeBeta=beta
         DispatchQueue.global(qos:.utility).async{
             let child=Process(),pipe=Pipe()
             child.executableURL=app.deletingLastPathComponent().appendingPathComponent("PulseLink")
-            child.arguments=["--check-update",version,manual ? "manual":"auto"]
+            child.arguments=["--check-update",version,manual ? "manual":"auto"] + (includeBeta ? ["beta"]:[])
             child.standardOutput=pipe
             child.standardError=FileHandle.nullDevice
             var result=""
@@ -298,7 +348,7 @@ final class Model: ObservableObject {
         if response=="CURRENT" {
             available=""
             updateState="No newer release"
-        } else if response.wholeMatch(of:#/UPDATE [0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}/#) != nil {
+        } else if response.wholeMatch(of:#/UPDATE [0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-beta\.[1-9][0-9]{0,5})?/#) != nil {
             available=String(response.dropFirst(7))
             updateState=""
         } else {updateState="Check failed"}
@@ -310,7 +360,10 @@ final class Model: ObservableObject {
     @Published var rgb=UserDefaults.standard.object(forKey:"accentRGB") as? Int {
         didSet{UserDefaults.standard.set(rgb,forKey:"accentRGB");appearance()}
     }
-    var bg:Color{light ? Color(red:0.95,green:0.965,blue:0.98):Color(red:0.094,green:0.094,blue:0.106)}
+    var bg:Color{
+        if palette==1{return color(light ? 0xe9f3ff:0x10243b)}
+        if palette==2{return color(light ? 0xf6efff:0x2a1c38)}
+        return light ? Color(red:0.95,green:0.965,blue:0.98):Color(red:0.094,green:0.094,blue:0.106)}
     var accent:Color{
         get{
             let hex=rgb ?? (light ? 0x006857:0x56e4bc)
@@ -429,12 +482,15 @@ final class Model: ObservableObject {
         networkChange=Timer.scheduledTimer(withTimeInterval:0.8,repeats:false){[weak self] _ in
             guard let self,!self.paused else{return}
             self.ageTimer?.fire()
+            self.log(available ? "Network changed":"Network unavailable")
             if !available {
+                self.pending=false;self.serial+=1
                 self.recover()
                 return
             }
             guard self.login==nil else{return}
             self.systemFallback=false
+            self.log("Reconnecting…")
             self.restartTransport()
         }
     }
@@ -469,16 +525,17 @@ final class Model: ObservableObject {
                 last="Disconnected"
             }else{show(ResultView(name:"Disconnected",detail:route))}
         }
-        guard retry==nil else{return}
+        guard retry==nil,login==nil else{return}
         let delay=delays[attempt]
+        log("Retry in "+String(delay)+" s")
         attempt=min(attempt+1,delays.count-1)
         retry=Timer.scheduledTimer(withTimeInterval:Double(delay),repeats:false){[weak self] _ in
             guard let self,!self.paused else{return}
             self.retry=nil
-            if self.usesPhysical {
+            if self.usesPhysical && self.login==nil {
                 // A failed bound socket can persist across polls. Recreate tsnet
                 // with macOS routing for both UDP and relay connections.
-                self.systemFallback=true
+                self.log("Retry via system network");self.systemFallback=true
                 self.restartTransport()
             } else if self.process==nil {self.start()}
             else if self.attempt==2 && self.login==nil {self.restartTransport()}
@@ -486,7 +543,7 @@ final class Model: ObservableObject {
         }
     }
     func disconnect(){
-        samples=[];phoneInfo="";snooze=nil;wasDisconnected=false
+        synced="";samples=[];phoneInfo="";snooze=nil;wasDisconnected=false
         cancelRetry();networkChange?.invalidate();route=""
         paused=true
         UserDefaults.standard.set(true,forKey:"tailscalePaused")
@@ -578,7 +635,7 @@ final class Model: ObservableObject {
             HStack{
                 Text("GlucoPulse   /   xDrip+").foregroundColor(mint)
                 Spacer()
-                if !test && name != "Connection restored" {
+                if !test && !warned.contains(name) && name != "Connection restored" {
                     Menu(tr("Snooze")){
                         ForEach([5,10,15,30],id:\.self){ n in
                             Button("\(n) "+self.tr("min")){[weak self] in
@@ -609,7 +666,7 @@ final class Model: ObservableObject {
         guard let l=number(low),let h=number(high),l>0,h>l,h<100,(l*10).rounded()==l*10,(h*10).rounded()==h*10 else {
             error="Use up to one decimal place. The high threshold must be greater than the low threshold.";return
         }
-        if target != ip {samples=[];phoneInfo="";snooze=nil;lastReply=nil;wasDisconnected=false;route=""}
+        if target != ip {synced="";warned=[];samples=[];phoneInfo="";snooze=nil;lastReply=nil;wasDisconnected=false;route=""}
         a=l;b=h;target=ip
         limits=String(format:"Thresholds   %.1f  –  %.1f   mmol/L",l,h)
         if restoreOnly {return}
@@ -669,6 +726,11 @@ final class Model: ObservableObject {
             ip=String(line.dropFirst(7));editing=true
             return
         }
+        if pending,line.hasPrefix("WIDGET \(serial) "){applyWidget(String(line.split(separator:" ").last ?? ""));return}
+        if pending,line.hasPrefix("STATS \(serial) "){
+            stats=line.split(separator:" ").dropFirst(2).map(String.init)
+            return
+        }
         if pending,line.hasPrefix("INFO \(serial) "){metadata(line);return}
         if line.hasPrefix("LOGIN "),let url=signInURL(String(line.dropFirst(6))){
             login=url;network="Sign in to Tailscale";result=ResultView(name:network,detail:"");return
@@ -698,6 +760,8 @@ final class Model: ObservableObject {
         if body.hasPrefix("DATA "){
             let data=Data(body.dropFirst(5).utf8)
             accept(data)
+            if samples.count<2{stats=[]}
+            remind()
             if result.value != "—" {
                 // Keep the age accurate without making extra requests to the phone.
                 let clock=Timer(timeInterval:15,repeats:true){[weak self] t in
@@ -727,9 +791,9 @@ final class Model: ObservableObject {
             return
         }
         retry?.invalidate();retry=nil
-        serial+=1;let id=serial;pending=true
+        serial+=1;let id=serial;pending=true;warnings=[]
         if !offline && result.value=="—"{result=ResultView(name:"Refreshing…",detail:"Tailscale")}
-        do{try input.write(contentsOf:Data("\(id) \(ip) \(automatic ? "AUTO":"TS")\n".utf8))}
+        do{try input.write(contentsOf:Data("\(id) \(ip) \(automatic ? "AUTO":"TS") \(Int((a*10).rounded())) \(Int((b*10).rounded())) \(widgetRequest())\n".utf8))}
         catch{pending=false;process?.terminate();recover();return}
         DispatchQueue.main.asyncAfter(deadline:.now()+17){
             if self.pending && self.serial==id{
@@ -808,6 +872,7 @@ struct Widget:View {
                             VStack(alignment:.leading,spacing:12){
                                 Text("GlucoPulse Link · "+m.installed).font(.headline)
                                 Toggle(m.tr("Check for updates daily"),isOn:$m.dailyUpdates)
+                                Toggle(m.tr("Receive Beta updates"),isOn:$m.beta).disabled(m.checking || m.downloading)
                                 if !m.available.isEmpty {
                                     Button(m.tr("Download and install")+" · "+m.available,action:m.openRelease)
                                 }
@@ -910,6 +975,9 @@ final class MiniPanel:NSPanel {
     }
 }
 
+func releaseVersion(_ bundle:Bundle)->String?{
+    (bundle.object(forInfoDictionaryKey:"GPVersion") ?? bundle.object(forInfoDictionaryKey:"CFBundleShortVersionString")) as? String
+}
 func installMac(_ temp:URL,_ version:String)throws{
     let fm=FileManager.default
     let mount=temp.appendingPathComponent("volume")
@@ -925,7 +993,7 @@ func installMac(_ temp:URL,_ version:String)throws{
     defer{try? run("/usr/bin/hdiutil",["detach",mount.path])}
     let app=mount.appendingPathComponent("GlucoPulse Link.app")
     guard let bundle=Bundle(url:app),bundle.bundleIdentifier==Bundle.main.bundleIdentifier,
-          bundle.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String==version else{throw CocoaError(.fileReadCorruptFile)}
+          releaseVersion(bundle)==version else{throw CocoaError(.fileReadCorruptFile)}
     let stage=try fm.url(for:.itemReplacementDirectory,in:.userDomainMask,appropriateFor:target,create:true)
     defer{try? fm.removeItem(at:stage)}
     let copy=stage.appendingPathComponent(target.lastPathComponent)
@@ -967,6 +1035,8 @@ struct Connection19:View{
         if !model.pairingStatus.isEmpty{Text(model.tr(model.pairingStatus))}
         Toggle(model.tr("Prefer Wi-Fi with Tailscale fallback"),isOn:$model.automatic)
         Text(model.tr(model.route)).foregroundColor(.secondary)
+        Toggle(model.tr("Phone and sensor reminders"),isOn:$model.reminders)
+        Text(model.tr("Share phone details on Android. Battery ≤ 20% or sensor ends within 24 h.")).font(.caption)
         if !model.phoneInfo.isEmpty{Text(model.phoneInfo).font(.callout)}
     }
 }
@@ -1025,7 +1095,7 @@ struct Options18:View {
     @AppStorage("snap18") var snap=true
     var report:String {
         model.events.filter{Date().timeIntervalSince($0.0)<86400}
-            .map{$0.0.formatted(date:.omitted,time:.standard)+"  "+$0.1}.joined(separator:"\n")
+            .map{$0.0.formatted(date:.omitted,time:.standard)+"  "+model.tr($0.1)}.joined(separator:"\n")
     }
     var body:some View {
         ScrollView{
@@ -1033,6 +1103,7 @@ struct Options18:View {
             Connection19(model:model)
             Divider()
             Text(model.tr("Widget")).font(.headline)
+            WidgetOptions(model:model)
             HStack{
                 Text(model.tr("Scale"))
                 Slider(value:$model.zoom,in:0.75...2,step:0.05)
@@ -1122,6 +1193,21 @@ struct Options18:View {
     }
 }
 
+struct WidgetOptions:View {
+    @ObservedObject var model:Model
+    var body:some View {
+        Picker(model.tr("Palette"),selection:$model.palette){
+            ForEach(0..<3,id:\.self){i in Text(model.tr(["Classic","Ocean","Plum"][i]))}
+        }.pickerStyle(.segmented)
+        Toggle(model.tr("Hide change since last reading"),isOn:$model.hideDelta)
+        Toggle(model.tr("Hide 24 h statistics"),isOn:$model.hideStats)
+        Toggle(model.tr("Sync widget via phone"),isOn:$model.syncWidget)
+        if model.syncWidget {
+            Text(model.tr(model.synced==model.profile ? "Widget synced":"Waiting for widget sync")).font(.caption)
+        }
+    }
+}
+
 struct History18:View {
     @ObservedObject var model:Model
     @State var hover:CGFloat?
@@ -1129,6 +1215,7 @@ struct History18:View {
         let span=Double(model.hours)*3600
         let now=Date().timeIntervalSince1970
         let rows=model.samples.filter{let t=Double($0.date)/1000;return t>=now-span && t<=now}
+        let selected=hover.flatMap{nearest(rows,now-span*(1-$0/248))}
         let top=max(model.b+1,Double(rows.map{$0.sgv}.max() ?? 0)/18+1)
         VStack(spacing:5){
             Picker("",selection:$model.hours){
@@ -1149,21 +1236,35 @@ struct History18:View {
                             var line=Path();line.move(to:prev);line.addLine(to:point)
                             ctx.stroke(line,with:.color(model.mint),lineWidth:1.75)
                         }
+                        if selected?.date==row.date{
+                            let guide=CGRect(x:point.x-0.5,y:0,width:1,height:size.height)
+                            ctx.fill(Path(guide),with:.color(.primary.opacity(0.55)))
+                            ctx.stroke(Path(ellipseIn:CGRect(x:point.x-4,y:point.y-4,width:8,height:8)),with:.color(.primary),lineWidth:1.5)
+                        }
                         let dot=CGRect(x:point.x-1.6,y:point.y-1.6,width:3.2,height:3.2)
                         ctx.fill(Path(ellipseIn:dot),with:.color(band.contains(point) ? model.mint:.orange))
                         prev=point;stamp=row.date
                     }
-                }.frame(width:248,height:80).onContinuousHover{phase in
+                }.frame(width:248,height:80).contentShape(Rectangle()).onContinuousHover{phase in
                     switch phase{case .active(let point):hover=point.x;case .ended:hover=nil}
                 }
-                if let hover,let sample=nearest(rows,now-span*(1-hover/248)){
+                if let sample=selected{
                     Text(Date(timeIntervalSince1970:Double(sample.date)/1000).formatted(date:.omitted,time:.shortened)+" · "+String(format:"%.1f",Double(sample.sgv)/18)+" "+model.tr("mmol/L")).font(.caption)
                 }else{HStack{Text("−\(model.hours)"+model.tr("h"));Spacer();Text(model.tr("Now"))}.font(.caption)}
+            }
+            if model.samples.count>=2 && !model.hideStats && model.stats.count==5{
+                let s=model.stats
+                VStack(alignment:.leading,spacing:2){
+                    Text(verbatim:"\(model.tr("24 h · Mean")) \(s[0]) · \(model.tr("Min / Max")) \(s[1]) / \(s[2])")
+                    Text(verbatim:"\(model.tr("In range")) \(s[3]) · \(model.tr("Covered")) \(s[4])")
+                }.font(.caption).monospacedDigit().frame(width:248,alignment:.leading)
             }
         }
     }
     func nearest(_ rows:[Reading],_ t:Double)->Reading? {
-        rows.min{abs(Double($0.date)/1000-t)<abs(Double($1.date)/1000-t)}
+        guard let r=rows.min(by:{abs(Double($0.date)/1000-t)<abs(Double($1.date)/1000-t)}),
+              abs(Double(r.date)/1000-t)<=300 else{return nil}
+        return r
     }
 }
 
@@ -1193,7 +1294,7 @@ struct MiniReading:View {
                 Spacer()
                 if model.mode>0 {
                     VStack(alignment:.trailing){
-                        Text(model.delta).bold()
+                        if !model.hideDelta{Text(model.delta).bold()}
                         Text(model.tr("mmol/L")).font(.caption)
                     }
                 }
@@ -1421,6 +1522,18 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         win.makeKeyAndOrderFront(nil)
         #if UITEST
+        model.syncWidget=true
+        let first=model.widgetRequest()
+        precondition(first=="?"+model.profile)
+        model.applyWidget("2,12,1,0,1")
+        precondition(model.mode==2 && model.hours==12 && model.palette==1 && model.hideDelta && !model.hideStats)
+        model.mode=1
+        precondition(model.widgetRequest()=="1,12,1,0,1")
+        model.hours=3
+        model.applyWidget("2,24,0,1,0")
+        precondition(model.hours==3)
+        model.syncWidget=false
+        precondition(model.widgetRequest().isEmpty)
         model.metadata("INFO 19 123 67 true 0 WEB false")
         precondition(model.phoneInfo.contains("67%") && model.phoneInfo.contains("123"))
         model.phoneInfo=""
@@ -1531,6 +1644,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
                     precondition(self.model.popup != nil)
                     self.model.dismiss()
                     defaults.set(previous,forKey:"trendAlerts18")
+                    self.model.stats=["5.8","5.5","6.0","100%","00:05"]
                     self.model.mode=2
                     self.model.miniPinned=true
                     if !self.mini.isVisible{self.toggleMini()}
@@ -1569,12 +1683,21 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         NSApp.activate(ignoringOtherApps:true)
         #endif
-        NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows();self?.model.changedNetwork()}
+        NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows();self?.model.log("Wake");self?.model.changedNetwork()}
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
 }
 #if TEST
 let transportTest=Model()
+transportTest.receiveUpdate("UPDATE 1.10.0-beta.2")
+precondition(transportTest.available=="1.10.0-beta.2")
+transportTest.metadata("INFO 0 42 20 false 1 WEB false")
+precondition(transportTest.warnings==["Phone battery low","Sensor end date reached"])
+transportTest.metadata("INFO 0 45 12 true 0 WEB false")
+precondition(transportTest.warnings.isEmpty)
+let hoverTest=History18(model:transportTest)
+let hoverRows=[Reading(date:1000000,sgv:100,direction:nil)]
+precondition(hoverTest.nearest(hoverRows,1010)?.sgv==100 && hoverTest.nearest(hoverRows,1500)==nil)
 transportTest.process=Process()
 transportTest.pairingImage=NSImage(size:NSSize(width:1,height:1))
 transportTest.pairingStatus="Scan within two minutes"

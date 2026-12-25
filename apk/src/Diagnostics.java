@@ -28,7 +28,7 @@ final class Diagnostics {
         return text.toString();
     }
     static String report(Context c){
-        StringBuilder text=new StringBuilder("GlucoPulse 1.9.0 · Android "+android.os.Build.VERSION.SDK_INT+"\n");
+        StringBuilder text=new StringBuilder("GlucoPulse 1.10.0-beta.1 · Android "+android.os.Build.VERSION.SDK_INT+"\n");
         for(String line:recent(c).split("\n")){
             if(line.isEmpty())continue;
             String[] parts=line.split(" ");

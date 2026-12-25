@@ -19,6 +19,7 @@ public final class MainActivity extends Activity {
     private LinearLayout root;
     private TextView status,address,detail,sensor,help,route;
     private EditText ip;
+    private CheckBox betaUpdates;
     private Button start,login,pair,checkUpdates,release;
     private TextView updateStatus;
     private Button resumeAlert;
@@ -366,6 +367,14 @@ public final class MainActivity extends Activity {
             prefs.edit().putBoolean("dailyUpdates",checked).apply();
             if(checked)Updates.check(this,false);
         });
+        betaUpdates=add(updates,new CheckBox(this),4,-1);
+        betaUpdates.setMinHeight(dp(48));betaUpdates.setTextColor(WHITE);
+        betaUpdates.setText(tr("Receive Beta updates","Получать обновления из Beta"));
+        betaUpdates.setChecked(prefs.getBoolean("betaUpdates",false));
+        betaUpdates.setOnCheckedChangeListener((v,checked)->{
+            prefs.edit().putBoolean("betaUpdates",checked).apply();
+            Updates.channelChanged(this);renderUpdates();
+        });
         updateStatus=label(updates,"",14,SOFT,false,4);
         checkUpdates=button(updates,getString(R.string.check_updates),false,v->{
             Updates.check(this,true);
@@ -518,6 +527,7 @@ public final class MainActivity extends Activity {
         String key=Updates.progress+"/"+Updates.checking+"/"+Updates.status+"/"+Updates.available;
         if(key.equals(previousUpdate))return;
         previousUpdate=key;
+        betaUpdates.setEnabled(!Updates.checking && Updates.progress<0);
         checkUpdates.setEnabled(!Updates.checking);
         checkUpdates.setText(Updates.checking?R.string.checking_update:R.string.check_updates);
         updateStatus.setVisibility(Updates.status==0||Updates.checking?View.GONE:View.VISIBLE);

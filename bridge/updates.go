@@ -16,14 +16,20 @@ import (
 const latestAPI = "https://api.github.com/repos/BearRocker/GlucoPulse/releases/latest"
 const releaseLimit = 1024 * 1024
 
-var versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`)
+var versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(?:-beta\.([1-9][0-9]{0,5}))?$`)
 
 func releaseStatus(installed, latest string) string {
 	if !versionPattern.MatchString(installed) || !versionPattern.MatchString(latest) {
 		return "ERROR"
 	}
-	local, remote := strings.Split(installed, "."), strings.Split(latest, ".")
+	local, remote := versionPattern.FindStringSubmatch(installed)[1:], versionPattern.FindStringSubmatch(latest)[1:]
 	for i := range local {
+		if i == 3 && local[i] == "" {
+			return "CURRENT"
+		}
+		if i == 3 && remote[i] == "" {
+			return "UPDATE " + latest
+		}
 		a, _ := strconv.Atoi(local[i])
 		b, _ := strconv.Atoi(remote[i])
 		if b > a {
@@ -36,8 +42,12 @@ func releaseStatus(installed, latest string) string {
 	return "CURRENT"
 }
 
-func latestRelease(c *http.Client) string {
-	req, _ := http.NewRequest(http.MethodGet, latestAPI, nil)
+func latestRelease(c *http.Client, beta bool) string {
+	url := latestAPI
+	if beta {
+		url = strings.TrimSuffix(url, "/latest") + "?per_page=30"
+	}
+	req, _ := http.NewRequest(http.MethodGet, url, nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "GlucoPulse-Link")
 	res, err := c.Do(req)
@@ -49,28 +59,46 @@ func latestRelease(c *http.Client) string {
 		return ""
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, releaseLimit+1))
-	var release struct {
+	type release struct {
 		Tag        string `json:"tag_name"`
 		Draft      bool   `json:"draft"`
 		Prerelease bool   `json:"prerelease"`
 	}
-	if err != nil || len(b) > releaseLimit || json.Unmarshal(b, &release) != nil || release.Draft || release.Prerelease {
+	if err != nil || len(b) > releaseLimit {
 		return ""
 	}
-	version := strings.TrimPrefix(release.Tag, "v")
-	if !versionPattern.MatchString(version) {
-		return ""
+	var items []release
+	if beta {
+		if json.Unmarshal(b, &items) != nil {
+			return ""
+		}
+	} else {
+		var item release
+		if json.Unmarshal(b, &item) != nil {
+			return ""
+		}
+		items = []release{item}
 	}
-	return version
+	best := ""
+	for _, r := range items {
+		v := strings.TrimPrefix(r.Tag, "v")
+		if r.Draft || !versionPattern.MatchString(v) || r.Prerelease != strings.Contains(v, "-beta.") || (!beta && r.Prerelease) {
+			continue
+		}
+		if best == "" || strings.HasPrefix(releaseStatus(best, v), "UPDATE ") {
+			best = v
+		}
+	}
+	return best
 }
 
-// The cache holds only a numeric public version, never a URL or release text.
+// Cache only a validated version, never a URL or release text.
 func checkRelease(installed string, manual bool, file string, now time.Time, fetch func() string) string {
 	if !versionPattern.MatchString(installed) {
 		return "ERROR"
 	}
 	if !manual && file != "" {
-		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && info.Size() <= 24 {
+		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && info.Size() <= 32 {
 			age := now.Sub(info.ModTime())
 			if age >= 0 && age < 24*time.Hour {
 				if data, err := os.ReadFile(file); err == nil && versionPattern.Match(data) {
@@ -97,14 +125,18 @@ func checkRelease(installed string, manual bool, file string, now time.Time, fet
 
 // Run outside the sensor and Tailscale processes, even when sharing is off.
 func updateCommand(args []string) {
-	if len(args) != 3 || (args[2] != "manual" && args[2] != "auto") {
+	beta := len(args) == 4 && args[3] == "beta"
+	if (!beta && len(args) != 3) || (args[2] != "manual" && args[2] != "auto") {
 		fmt.Println("ERROR")
 		return
 	}
 	file := ""
 	if base, err := os.UserCacheDir(); err == nil {
 		file = filepath.Join(base, "GlucoPulseLink", "latest-version")
+		if beta {
+			file += "-beta"
+		}
 	}
 	c := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	fmt.Println(checkRelease(args[1], args[2] == "manual", file, time.Now(), func() string { return latestRelease(c) }))
+	fmt.Println(checkRelease(args[1], args[2] == "manual", file, time.Now(), func() string { return latestRelease(c, beta) }))
 }

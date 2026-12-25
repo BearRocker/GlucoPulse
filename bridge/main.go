@@ -137,6 +137,9 @@ func handleWithInfo(allow func(string) bool, fetch func(string, bool) ([]byte, s
 			if r.TLS == nil {
 				local.offer(host, w.Header())
 			}
+			if profile := local.widget(r.Header.Get("X-GP-Widget")); profile != "" {
+				w.Header().Set("X-GP-Widget", profile)
+			}
 			info := state(local.dir)
 			if !info.Details {
 				info.Battery = -1
@@ -417,7 +420,16 @@ func run() error {
 			continue
 		}
 		start := time.Now()
-		data, status, wifi, info := link.fetch(c, ip, id, mode == "AUTO")
+		mode, options, _ := strings.Cut(mode, " ")
+		low, options, _ := strings.Cut(options, " ")
+		high, widget, _ := strings.Cut(options, " ")
+		data, status, wifi, info, profile := link.fetch(c, ip, id, mode == "AUTO", widget)
+		if widget != "" && widgetPattern.MatchString(profile) {
+			fmt.Println("WIDGET", tag, profile)
+		}
+		if stats := dayStats(data, low, high, time.Now().UnixMilli()); stats != "" {
+			fmt.Println("STATS", tag, stats)
+		}
 		if validInfo.MatchString(info) {
 			fmt.Println("INFO", tag, time.Since(start).Milliseconds(), info)
 		} else {

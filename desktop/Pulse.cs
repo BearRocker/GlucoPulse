@@ -18,8 +18,8 @@ using System.Media;
 using System.Threading.Tasks;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows7.0")]
-[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.9.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.10.0.1")]
+[assembly: System.Reflection.AssemblyFileVersion("1.10.0.1")]
 [assembly: System.Reflection.AssemblyProduct("GlucoPulse Link")]
 public partial class Pulse : Window {
     Color mint, warn;
@@ -41,7 +41,11 @@ public partial class Pulse : Window {
 #pragma warning disable WPF0001
         ThemeMode=white?ThemeMode.Light:ThemeMode.Dark;
 #pragma warning restore WPF0001
-        Resources["CanvasBrush"]=Paint(white?Color.FromArgb(248,250,251):Color.FromArgb(24,24,27));
+        Resources["CanvasBrush"]=Paint(prefs.Palette switch{
+            1=>white?Color.FromArgb(233,243,255):Color.FromArgb(16,36,59),
+            2=>white?Color.FromArgb(246,239,255):Color.FromArgb(42,28,56),
+            _=>white?Color.FromArgb(248,250,251):Color.FromArgb(24,24,27)
+        });
         Resources["ControlBrush"]=Paint(white?Color.White:Color.FromArgb(53,53,58));
         var surface=white?Color.FromArgb(229,244,246):Color.FromArgb(36,36,39);
         Resources["Surface"]=Paint(surface);
@@ -201,6 +205,7 @@ public partial class Pulse : Window {
             } else if(last!="Stale reading")Display("—","Disconnected","Reconnecting…");
         }
         if(retry.IsEnabled)return;
+        Record("Retry in "+retrySeconds[attempt]+" s");
         retry.Interval=TimeSpan.FromSeconds(retrySeconds[attempt]);
         attempt=Math.Min(attempt+1,retrySeconds.Length-1);
         retry.Start();
@@ -209,11 +214,13 @@ public partial class Pulse : Window {
         retry.Stop();
         if(closed||paused)return;
         if(link==null)StartLink();
+        else if(attempt==2 && auth==null)RestartTransport();
         else if(url!=null && local!=null)Poll();
     }
     void OnNetworkChanged(object sender,EventArgs args){
         Dispatcher.InvokeAsync(()=>{
             if(paused||closed)return;
+            Record(args is PowerModeChangedEventArgs?"Wake":"Network changed");
             networkDebounce.Stop();
             networkDebounce.Start();
         });
@@ -223,7 +230,7 @@ public partial class Pulse : Window {
     }
     void RestartTransport(){
         if(paused||closed)return;
-        generation++;
+        retry.Stop();generation++;
         busy=false;
         var old=link;
         ClearCode();
@@ -315,7 +322,7 @@ public partial class Pulse : Window {
         SaveOptions();
     }
     void Offline(){
-        ClearCode();
+        ClearCode();synced="";
         deviceInfo.Text="";samples=Array.Empty<Reading>();notice?.Close();snoozed=null;lost=false;
         local=null;auth=null;last="";normal=false;
         Caption(login,"Tailscale");
@@ -381,6 +388,11 @@ public partial class Pulse : Window {
             if(saved.Length>3&&int.TryParse(saved[3],out int rgb))custom=Color.FromArgb(rgb);
         }catch{}
         updateTimer.Tick+=(_,_)=>CheckUpdates();
+        betaUpdates.IsChecked=prefs.Beta;
+        betaUpdates.Click+=(_,_)=>{
+            prefs.Beta=betaUpdates.IsChecked==true;SaveDisplay();
+            available=checkStatus="";RenderUpdates();CheckUpdates();
+        };
         autoUpdates.Click+=(_,_)=>{StorePreferences();CheckUpdates();};
         checkUpdates.Click+=(_,_)=>CheckUpdates(true);
         releaseButton.Click+=(_,_)=>InstallUpdate();
@@ -392,8 +404,11 @@ public partial class Pulse : Window {
             networkDebounce.Stop();
             if(paused||closed)return;
             if(ageTimer.IsEnabled)IsStale();
-            if(!NetworkInterface.GetIsNetworkAvailable()){Recover();return;}
-            if(busy || (link!=null && local==null && auth==null) || (physical.IsChecked==true && auth==null))RestartTransport();
+            if(!NetworkInterface.GetIsNetworkAvailable()){
+                generation++;busy=false;
+                Record("Network unavailable");Recover();return;
+            }
+            if(link!=null && auth==null)RestartTransport();
             else RetryNow();
         };
         NetworkChange.NetworkAddressChanged+=OnNetworkChanged;
@@ -499,6 +514,7 @@ public partial class Pulse : Window {
         Caption(error,local==null?"Connecting to Tailscale…":"This PC   "+local+"\nEnter this address in the Android app.");
         ageTimer.Stop();Caption(value,"—");
         if(ip!=url){
+            synced="";warned.Clear();
             notice?.Close();snoozed=null;lost=false;
             deviceInfo.Text="";lastReply=null;
             if(url!=null){Caption(route,"");Caption(status,"Refreshing…");Caption(age,"");}
@@ -589,6 +605,10 @@ public partial class Pulse : Window {
                     ClearCode();
                     host.Text=line.Substring(7);Open(true);
                     Caption(error,"Phone address filled in. Save to connect.");
+                } else if(busy && line.StartsWith("WIDGET "+generation+" ")){
+                    ApplyWidget(line.Split(' ')[2]);
+                } else if(busy && line.StartsWith("STATS "+generation+" ")){
+                    dailyStats=line.Split(' ')[2..];
                 } else if(busy && line.StartsWith("INFO "+generation+" ")){
                     ReadPhoneInfo(line);
                 } else if(line.StartsWith("ROUTE "+generation+" ")){
@@ -627,6 +647,10 @@ public partial class Pulse : Window {
             var end=DateTimeOffset.FromUnixTimeSeconds(expiry).LocalDateTime;
             text+="\n"+T("Sensor end (manual)")+" "+end+" · "+Math.Max(0,(int)(end-DateTime.Now).TotalHours)+T("h");
         }
+        if(int.TryParse(v[3],out int battery) && battery is >=0 and <=20 && v[4]=="false")warnings.Add("Phone battery low");
+        long seconds=expiry-DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if(expiry>0 && seconds<=86400)warnings.Add(seconds<=0?"Sensor end date reached":"Sensor ends within 24 h");
+        if(v[6]!="UNKNOWN")warned.IntersectWith(warnings);
         deviceInfo.Text=text;
     }
     async void Poll(){
@@ -638,10 +662,10 @@ public partial class Pulse : Window {
             return;
         }
         retry.Stop();
-        int g=++generation;busy=true;
+        int g=++generation;busy=true;warnings.Clear();dailyStats=Array.Empty<string>();
         if(!interrupted && value.Text=="—"){Caption(status,"Refreshing…");Caption(age,"Tailscale");UpdateTray();}
         try{
-            await link.StandardInput.WriteLineAsync(g+" "+url+(prefs.AutoWifi?" AUTO":" TS"));
+            await link.StandardInput.WriteLineAsync(g+" "+url+(prefs.AutoWifi?" AUTO":" TS")+$" {Math.Round(lower*10)} {Math.Round(upper*10)} "+WidgetRequest());
             await Task.Delay(17000);
             if(!closed&&busy&&generation==g){
                 busy=false;Recover();
@@ -676,6 +700,7 @@ public partial class Pulse : Window {
                     var n=Math.Round(r.sgv/18.0,1,MidpointRounding.AwayFromZero);
                     var i=Array.IndexOf(new[]{"DoubleDown","SingleDown","FortyFiveDown","Flat","FortyFiveUp","SingleUp","DoubleUp"},r.direction);
                     Display(n.ToString("F1")+" "+new[]{"","↓↓","↓","↘","→","↗","↑","↑↑"}[i+1],n<=lower?"Low glucose":n>=upper?"High glucose":"In range",AgeText(),n>lower&&n<upper);
+                    Remind();
         }catch{Display("—","Invalid data","Check xDrip+");}
     }
     [STAThread] static void Main(){new Application().Run(new Pulse());}

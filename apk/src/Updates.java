@@ -87,6 +87,11 @@ final class Updates {
         try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}
         catch(android.content.pm.PackageManager.NameNotFoundException e){return "";}
     }
+    static void channelChanged(Context c){
+        available="";status=0;next=0;
+        c.getSystemService(NotificationManager.class).cancel(NOTICE);
+        check(c,false);
+    }
     static void check(Context context,boolean manual){
         long now=SystemClock.elapsedRealtime();
         if(checking || (!manual && (now<next || !context.getSharedPreferences("link",0).getBoolean("dailyUpdates",true))))return;
@@ -101,7 +106,7 @@ final class Updates {
                     status=R.string.current;
                     available="";
                     c.getSystemService(NotificationManager.class).cancel(NOTICE);
-                }else if(result!=null && result.matches("UPDATE [0-9]{1,6}[.][0-9]{1,6}[.][0-9]{1,6}")){
+                }else if(result!=null && result.matches("UPDATE [0-9]{1,6}[.][0-9]{1,6}[.][0-9]{1,6}(-beta[.][1-9][0-9]{0,5})?")){
                     available=result.substring(7);
                     status=0;
                     announce(c);
@@ -114,6 +119,7 @@ final class Updates {
         try{
             File exe=new File(c.getApplicationInfo().nativeLibraryDir,"libpulse.so");
             ProcessBuilder b=new ProcessBuilder(exe.getAbsolutePath(),"--check-update",installed(c),manual?"manual":"auto");
+            if(c.getSharedPreferences("link",0).getBoolean("betaUpdates",false))b.command().add("beta");
             b.redirectError(ProcessBuilder.Redirect.to(new File("/dev/null")));
             b.directory(c.getCacheDir());
             b.environment().put("XDG_CACHE_HOME",c.getCacheDir().getAbsolutePath());

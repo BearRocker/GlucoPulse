@@ -7,7 +7,7 @@ using Timer = System.Windows.Threading.DispatcherTimer;
 
 public partial class Pulse {
     readonly Timer updateTimer=new Timer {Interval=TimeSpan.FromHours(1)};
-    readonly string installed=typeof(Pulse).Assembly.GetName().Version.ToString(3);
+    const string installed="1.10.0-beta.1";
     string available="",checkStatus="";
     bool checking;
     const string Releases="https://github.com/BearRocker/GlucoPulse/releases/latest";
@@ -16,7 +16,7 @@ public partial class Pulse {
     async void InstallUpdate(){
         string version=available;
         if(installing || version=="" || MessageBox.Show(T("Download and install")+" "+version+"?\n"+T("After verification the app closes for installation."),"GlucoPulse",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
-        installing=true;releaseButton.IsEnabled=false;
+        installing=true;betaUpdates.IsEnabled=false;releaseButton.IsEnabled=false;
         try{
             string folder=Path.Combine(Path.GetDirectoryName(options),"updates");
             Directory.CreateDirectory(folder);
@@ -42,6 +42,8 @@ public partial class Pulse {
     }
 
     void RenderUpdates(){
+        betaUpdates.Content=T("Receive Beta updates");
+        betaUpdates.IsEnabled=!checking && !installing;
         autoUpdates.Content=T("Check for updates daily");
         checkUpdates.Content=T(checking?"Checking…":"Check now");
         checkUpdates.IsEnabled=!checking;
@@ -51,13 +53,14 @@ public partial class Pulse {
         quick.expand.Content=T("Open widget")+(available==""?"":" · ↑ "+available);
     }
 
-    static string ReadUpdate(string helper,string version,bool manual){
+    static string ReadUpdate(string helper,string version,bool manual,bool beta){
         var info=new ProcessStartInfo(helper){
             UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true
         };
         info.ArgumentList.Add("--check-update");
         info.ArgumentList.Add(version);
         info.ArgumentList.Add(manual?"manual":"auto");
+        if(beta)info.ArgumentList.Add("beta");
         using var child=Process.Start(info);
         if(!child.WaitForExit(15000)){child.Kill();return "ERROR";}
         return child.ExitCode==0?child.StandardOutput.ReadLine():"ERROR";
@@ -70,14 +73,14 @@ public partial class Pulse {
         string result;
         try{
             var helper=ExtractResource("PulseLink.exe");
-            result=await Task.Run(()=>ReadUpdate(helper,installed,manual));
+            result=await Task.Run(()=>ReadUpdate(helper,installed,manual,prefs.Beta));
         }catch(Exception){result="ERROR";}
         checking=false;
         if(closed)return;
         if(result=="CURRENT"){
             available="";
             checkStatus="No newer release";
-        }else if(result!=null && System.Text.RegularExpressions.Regex.IsMatch(result,@"\AUPDATE [0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\z")){
+        }else if(result!=null && System.Text.RegularExpressions.Regex.IsMatch(result,@"\AUPDATE [0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-beta\.[1-9][0-9]{0,5})?\z")){
             available=result.Substring(7);
             checkStatus="";
         }else checkStatus="Check failed";
