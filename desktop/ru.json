@@ -1,5 +1,10 @@
 {
   "Desktop": "За компьютером",
+  "Game activation": "Включение",
+  "Manual": "Вручную",
+  "Selected game": "Выбранная игра",
+  "Any full-screen game": "Любая полноэкранная игра",
+  "Follows the active game. If detection fails, choose the game manually.": "Режим включается, пока игра активна на весь экран. Если игра не распознана, выберите её вручную.",
   "Game mode": "Игровой режим",
   "Choose game…": "Выбрать игру…",
   "Clear": "Сбросить",

@@ -1,3 +1,33 @@
+# GlucoPulse Link 1.10.2 Beta 3
+
+## Русский
+
+В Windows и macOS откройте «Оповещения и диагностика» → «За компьютером» → «Включение».
+
+- «Вручную» — включайте игровой режим переключателем или горячими клавишами.
+- «Выбранная игра» — оверлей появляется при запуске указанной игры. Если вы уже выбрали игру в Beta 2, настройка сохранится.
+- «Любая полноэкранная игра» — оверлей появляется, когда распознанная игра активна на весь экран. При выходе из полноэкранного режима GlucoPulse возвращает ранее открытый виджет. Приватность имеет приоритет.
+
+Проверка срабатывает примерно раз в две секунды. Если игра не распознаётся, используйте «Выбранная игра». В эксклюзивном полноэкранном режиме оверлей может быть недоступен.
+
+На Mac включите «Глобальные сочетания». Нажмите Control + Option + Shift вместе с G для игрового режима, P для приватности или C для графика.
+
+В Android изменён только номер версии. Установщик Windows подписан тестовым сертификатом. Приложение macOS имеет локальную подпись без нотарификации.
+
+## English
+
+On Windows and macOS, open Alerts & diagnostics → Desktop → Game activation.
+
+- Manual — use the game mode switch or a keyboard shortcut.
+- Selected game — show the overlay when the chosen game starts. Your selection from Beta 2 is preserved.
+- Any full-screen game — show the overlay while a recognized game is active in full screen. GlucoPulse restores the previously visible widget when you leave full screen. Privacy mode takes priority.
+
+Detection runs about every two seconds. If detection misses a game, use Selected game. Exclusive full-screen mode may prevent the overlay from appearing.
+
+On Mac, enable Global shortcuts. Hold Control + Option + Shift and press G for game mode, P for privacy or C for the chart.
+
+Android receives a version bump only. Windows uses a test signing certificate. The Mac app is ad hoc signed and has not been notarized.
+
 # GlucoPulse Link 1.10.2 Beta 2
 
 ## Русский

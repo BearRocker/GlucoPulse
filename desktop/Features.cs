@@ -16,6 +16,7 @@ public partial class Pulse {
         public bool Privacy {get;set;}
         public bool AutoPrivate {get;set;}
         public bool ExpandAlerts {get;set;}
+        public string GameTrigger {get;set;}
         public string Game {get;set;}="";
         public string Display {get;set;}="";
         public double GameVolume {get;set;}=1;
@@ -139,6 +140,8 @@ public partial class Pulse {
             if(saved!=null && saved.Mode is >=0 and <=2 && saved.Hours is 1 or 3 or 6 or 12 or 24 &&
                saved.Repeat is 5 or 10 or 15 or 30 or 60 && saved.Sounds!=null)prefs=saved;
         }catch{}
+        prefs.GameTrigger??=string.IsNullOrEmpty(prefs.Game)?"manual":"selected";
+        if(prefs.GameTrigger is not ("manual" or "selected" or "fullscreen"))prefs.GameTrigger="manual";
         prefs.Intervals??=new();
         prefs.Spoken??=new();prefs.Outputs??=new();
         prefs.GameVolume=Math.Clamp(prefs.GameVolume,.1,1);
@@ -257,15 +260,29 @@ public partial class Pulse {
         }
         Heading("Desktop");
         var gameCheck=Option("Game mode",game,b=>Command('G'));
+        var selection=new StackPanel();
+        var hint=new TextBlock{Text=T("Follows the active game. If detection fails, choose the game manually."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,4)};
+        void TriggerOptions(){
+            selection.Visibility=prefs.GameTrigger=="selected"?Visibility.Visible:Visibility.Collapsed;
+            hint.Visibility=prefs.GameTrigger=="fullscreen"?Visibility.Visible:Visibility.Collapsed;
+        }
+        ChooseOne("Game activation",new(){
+            ["manual"]=T("Manual"),["selected"]=T("Selected game"),["fullscreen"]=T("Any full-screen game")
+        },prefs.GameTrigger,trigger=>{
+            prefs.GameTrigger=trigger;
+            manualGame=ignoreGame=false;
+            TriggerOptions();WatchApps();gameCheck.IsChecked=game;
+        });
+        stack.Children.Add(selection);stack.Children.Add(hint);TriggerOptions();
         var gameName=new TextBlock{Text=prefs.Game};
-        stack.Children.Add(gameName);
-        stack.Children.Add(ActionButton("Choose game…",()=>{
+        selection.Children.Add(gameName);
+        selection.Children.Add(ActionButton("Choose game…",()=>{
             var picker=new OpenFileDialog{Filter="*.exe|*.exe"};
             if(picker.ShowDialog(panel)==true){
                 ignoreGame=false;gameName.Text=prefs.Game=Path.GetFileNameWithoutExtension(picker.FileName);SaveDisplay();WatchApps();
             }
         }));
-        stack.Children.Add(ActionButton("Clear",()=>{gameName.Text=prefs.Game="";SaveDisplay();WatchApps();}));
+        selection.Children.Add(ActionButton("Clear",()=>{gameName.Text=prefs.Game="";SaveDisplay();WatchApps();}));
         SliderRow("Game volume",prefs.GameVolume,.1,1,v=>prefs.GameVolume=v);
         Option("Expand on warning",prefs.ExpandAlerts,b=>{prefs.ExpandAlerts=b;RenderChart();});
         void ChooseOne(string title,Dictionary<string,string> list,string current,Action<string> apply){

@@ -31,9 +31,54 @@ extension NSScreen {
     }
 }
 
+enum GameTrigger:String {
+    case manual,selected,fullscreen
+    static func saved()->Self {
+        let defaults=UserDefaults.standard
+        if let raw=defaults.string(forKey:"gameTrigger"){return Self(rawValue:raw) ?? .manual}
+        return (defaults.string(forKey:"gameID") ?? "").isEmpty ? .manual:.selected
+    }
+}
+
+func coversDisplay(_ window:CGRect,_ screen:CGRect)->Bool{
+    abs(window.minX-screen.minX)<=2 && abs(window.minY-screen.minY)<=2 &&
+    abs(window.maxX-screen.maxX)<=2 && abs(window.maxY-screen.maxY)<=2
+}
+
+// shortcut: uncategorized games outside known libraries may need the Selected game setting.
+func gameBundle(_ category:String?,_ path:String)->Bool{
+    if let category,category.hasPrefix("public.app-category.") {
+        return category=="public.app-category.games" || category.hasSuffix("-games")
+    }
+    let lower=path.lowercased()
+    return ["/steamapps/common/","/epic games/","/gog galaxy/games/"].contains{lower.contains($0)}
+}
+
+func fullscreenGame()->NSScreen?{
+    guard let app=NSWorkspace.shared.frontmostApplication,app.processIdentifier != getpid(),
+          let url=app.bundleURL,url.isFileURL else{return nil}
+    let category=Bundle(url:url)?.object(forInfoDictionaryKey:"LSApplicationCategoryType") as? String
+    guard gameBundle(category,url.path) ||
+          FileManager.default.fileExists(atPath:url.appendingPathComponent("Contents/Frameworks/UnityPlayer.dylib").path)
+    else{return nil}
+    guard let windows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] else{return nil}
+    for window in windows {
+        guard window[kCGWindowOwnerPID as String] as? pid_t==app.processIdentifier,
+              window[kCGWindowLayer as String] as? Int==0,
+              let bounds=window[kCGWindowBounds as String] as? NSDictionary,
+              let frame=CGRect(dictionaryRepresentation:bounds) else{continue}
+        for screen in NSScreen.screens {
+            guard let id=screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else{continue}
+            // WindowServer and CGDisplayBounds share the same origin even on secondary displays.
+            if coversDisplay(frame,CGDisplayBounds(id)){return screen}
+        }
+    }
+    return nil
+}
+
 extension Model {
     var monitor:NSScreen? {
-        guard !displayID.isEmpty else{return nil}
+        guard !displayID.isEmpty else{return game ? gameScreen:nil}
         return NSScreen.screens.first{$0.screenID==displayID} ?? NSScreen.screens.first
     }
     var warning:String? {
@@ -55,18 +100,28 @@ struct ComfortOptions:View {
         VStack(alignment:.leading,spacing:9) {
             Text(model.tr("Desktop")).font(.headline)
             Toggle(model.tr("Game mode"),isOn:Binding(get:{model.game},set:{_ in model.command?(0)}))
-            HStack {
-                Button(model.tr("Choose game…")){
-                    let picker=NSOpenPanel()
-                    picker.allowedContentTypes=[.applicationBundle]
-                    if picker.runModal() == .OK,let url=picker.url,let id=Bundle(url:url)?.bundleIdentifier{
-                        model.gameID=id
+            Picker(model.tr("Game activation"),selection:$model.gameTrigger){
+                Text(model.tr("Manual")).tag(GameTrigger.manual)
+                Text(model.tr("Selected game")).tag(GameTrigger.selected)
+                Text(model.tr("Any full-screen game")).tag(GameTrigger.fullscreen)
+            }
+            if model.gameTrigger == .selected {
+                HStack {
+                    Button(model.tr("Choose game…")){
+                        let picker=NSOpenPanel()
+                        picker.allowedContentTypes=[.applicationBundle]
+                        if picker.runModal() == .OK,let url=picker.url,let id=Bundle(url:url)?.bundleIdentifier{
+                            model.gameID=id
+                        }
+                    }
+                    if !model.gameID.isEmpty {
+                        Text(model.gameID).lineLimit(1).truncationMode(.middle)
+                        Button(model.tr("Clear")){model.gameID=""}
                     }
                 }
-                if !model.gameID.isEmpty {
-                    Text(model.gameID).lineLimit(1).truncationMode(.middle)
-                    Button(model.tr("Clear")){model.gameID=""}
-                }
+            }else if model.gameTrigger == .fullscreen {
+                Text(model.tr("Follows the active game. If detection fails, choose the game manually."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
             }
             HStack{
                 Text(model.tr("Game volume"))
@@ -83,7 +138,8 @@ struct ComfortOptions:View {
                     Text(model.tr("Unavailable")).tag(model.displayID)
                 }
             }
-            Toggle(model.tr("Global shortcuts")+"   ⌃ ⌥ ⇧",isOn:$model.shortcuts)
+            Toggle(model.tr("Global shortcuts"),isOn:$model.shortcuts)
+            Text("⌃ Control + ⌥ Option + ⇧ Shift").font(.callout)
             Text(model.tr("G game · P privacy · W widget · R refresh · C chart")).font(.caption)
             if model.keyConflict{Text(model.tr("Shortcut unavailable")).foregroundColor(.orange)}
             Toggle(model.tr("Privacy with OBS, Discord, Zoom or Teams"),isOn:$model.autoPrivate)
@@ -140,7 +196,8 @@ extension Delegate {
             if !enabled{self.keys.clear()}
             self.model.keyConflict=enabled && !self.keys.register(self)
         }.store(in:&observers)
-        model.$gameID.receive(on:DispatchQueue.main).sink{[weak self] _ in
+        model.$gameTrigger.dropFirst().sink{[weak self] _ in self?.manualGame=false}.store(in:&observers)
+        model.$gameID.combineLatest(model.$gameTrigger).receive(on:DispatchQueue.main).sink{[weak self] _ in
             self?.ignoreGame=false;self?.watchApps()
         }.store(in:&observers)
         model.$autoPrivate.dropFirst().receive(on:DispatchQueue.main).sink{[weak self] _ in
@@ -163,25 +220,29 @@ extension Delegate {
     func watchApps(){
         appTimer?.invalidate()
         checkApps()
-        if model.autoPrivate || !model.gameID.isEmpty {
+        if model.autoPrivate || model.gameTrigger == .fullscreen || watchesSelectedGame {
             let timer=Timer(timeInterval:2,repeats:true){[weak self] _ in self?.checkApps()}
             appTimer=timer
             RunLoop.main.add(timer,forMode:.common)
         }
     }
+    var watchesSelectedGame:Bool {model.gameTrigger == .selected && !model.gameID.isEmpty}
     func checkApps(){
-        let ids:Set<String> = model.autoPrivate || !model.gameID.isEmpty
+        let ids:Set<String> = model.autoPrivate || watchesSelectedGame
             ? Set(NSWorkspace.shared.runningApplications.compactMap{$0.bundleIdentifier}):[]
-        applyApps(ids)
+        applyApps(ids,fullscreen:model.gameTrigger == .fullscreen ? fullscreenGame():nil)
     }
-    func applyApps(_ ids:Set<String>){
+    func applyApps(_ ids:Set<String>,fullscreen:NSScreen?=nil){
         let sharing=model.autoPrivate && !ids.isDisjoint(with:["com.obsproject.obs-studio","com.hnc.Discord","us.zoom.xos","com.microsoft.teams","com.microsoft.teams2"])
-        let running=ids.contains(model.gameID)
+        let moved=model.gameScreen != fullscreen
+        model.gameScreen=fullscreen
+        let running=fullscreen != nil || (watchesSelectedGame && ids.contains(model.gameID))
         if !sharing{ignoreSharing=false}
         if !running{ignoreGame=false}
         let privacy=manualPrivate || (sharing && !ignoreSharing)
         let game=manualGame || (running && !ignoreGame)
-        guard privacy != model.privacy || game != model.game else{return}
+        guard privacy != model.privacy || game != model.game || moved else{return}
+        if privacy{restoreGameMain=false;restoreGameMini=false}
         if privacy != model.privacy {
             model.privacy=privacy
             if privacy {
@@ -195,10 +256,21 @@ extension Delegate {
         }
         if game != model.game {
             model.game=game
-            if game{mini.orderOut(nil);win.orderOut(nil)}
+            if game{
+                if fullscreen != nil && !privacy {
+                    restoreGameMain=win.isVisible && !win.isMiniaturized
+                    restoreGameMini=mini.isVisible && model.miniPinned && !model.chartOpen
+                }
+                mini.orderOut(nil);win.orderOut(nil)
+            }else if model.chartOpen{mini.orderOut(nil);model.chartOpen=false}
             if let popup=model.popup {model.position(popup)}
         }
-        renderGame()
+        if !game && fullscreen==nil && !privacy{
+            if restoreGameMain && !win.isVisible{win.orderFront(nil)}
+            if restoreGameMini && !mini.isVisible{mini.orderFrontRegardless()}
+            restoreGameMain=false;restoreGameMini=false
+        }
+        if moved && game{movePanels()}else{renderGame()}
     }
     func updateItem(){
         guard !model.privacy else{return}

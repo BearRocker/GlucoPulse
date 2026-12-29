@@ -267,6 +267,10 @@ final class Model: ObservableObject {
     @Published var autoPrivate=UserDefaults.standard.object(forKey:"autoPrivate") as? Bool ?? false {
         didSet{UserDefaults.standard.set(autoPrivate,forKey:"autoPrivate")}
     }
+    @Published var gameTrigger=GameTrigger.saved() {
+        didSet{UserDefaults.standard.set(gameTrigger.rawValue,forKey:"gameTrigger")}
+    }
+    var gameScreen:NSScreen?
     @Published var gameID=UserDefaults.standard.object(forKey:"gameID") as? String ?? "" {
         didSet{UserDefaults.standard.set(gameID,forKey:"gameID")}
     }
@@ -1625,6 +1629,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     var win:NSWindow!
     var item:NSStatusItem!
     var observers=Set<AnyCancellable>()
+    var restoreGameMain=false,restoreGameMini=false
     var ignoreGame=false,ignoreSharing=false
     var manualGame=false,manualPrivate=UserDefaults.standard.bool(forKey:"manualPrivacy")
     let keys=Shortcuts()
@@ -1651,6 +1656,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         let anchor=bar.convertToScreen(button.convert(button.bounds,to:nil))
         placeMini(screen,anchor:screen==bar.screen ? anchor.midX:screen.visibleFrame.maxX)
         gamePanel.orderOut(nil)
+        mini.collectionBehavior=model.game && model.chartOpen ? [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]:[]
         if model.game && model.chartOpen {mini.orderFrontRegardless()} else{mini.makeKeyAndOrderFront(nil)}
     }
     func placeMini(_ screen:NSScreen,anchor:CGFloat){
@@ -1977,7 +1983,10 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
                             precondition(self.model.keyConflict ? self.keys.keys.isEmpty:self.keys.keys.count==5)
                             self.model.shortcuts=false
                             precondition(self.keys.keys.isEmpty)
+                            precondition(GameTrigger.saved() == .manual)
                             self.model.gameID="example.test.game"
+                            precondition(GameTrigger.saved() == .selected)
+                            self.model.gameTrigger = .selected
                             self.model.autoPrivate=true
                             self.applyApps(["example.test.game","us.zoom.xos"])
                             precondition(self.model.game && self.model.privacy && !self.gamePanel.isVisible)
@@ -1991,6 +2000,26 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
                             self.model.process=nil
                             precondition(Model().gameID=="example.test.game" && Model().autoPrivate)
                             self.model.autoPrivate=false
+                            self.model.gameTrigger = .fullscreen
+                            self.applyApps(["example.test.game"])
+                            precondition(!self.model.game && Model().gameTrigger == .fullscreen)
+                            let display=NSScreen.screens[0]
+                            self.win.orderFront(nil)
+                            self.applyApps([],fullscreen:display)
+                            precondition(self.model.game && self.gamePanel.isVisible && self.model.gameScreen==display)
+                            self.ignoreGame=true
+                            self.applyApps([],fullscreen:display)
+                            precondition(!self.model.game && !self.gamePanel.isVisible)
+                            self.applyApps([])
+                            precondition(!self.ignoreGame && self.model.gameScreen==nil && self.win.isVisible)
+                            self.applyApps([],fullscreen:display)
+                            self.model.autoPrivate=true
+                            self.applyApps(["us.zoom.xos"],fullscreen:display)
+                            precondition(self.model.privacy && !self.gamePanel.isVisible)
+                            self.applyApps([])
+                            precondition(!self.win.isVisible)
+                            self.model.autoPrivate=false
+                            self.model.gameTrigger = .manual
                             self.model.gameID=""
                             self.model.mode=originalMode
                             self.command(1)
@@ -2032,6 +2061,13 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     }
 }
 #if TEST
+let full=CGRect(x:-1920,y:100,width:1920,height:1080)
+precondition(coversDisplay(full,full) && !coversDisplay(full.offsetBy(dx:1920,dy:0),full))
+precondition(!coversDisplay(full.insetBy(dx:0,dy:12),full))
+precondition(gameBundle("public.app-category.board-games","/Applications/Chess.app"))
+precondition(gameBundle(nil,"/Volumes/Disk/SteamApps/common/Test/Test.app"))
+precondition(!gameBundle("public.app-category.video","/Applications/Video.app"))
+precondition(!gameBundle(nil,"/Applications/Steam.app"))
 let points=(0...12).map{Reading(date:Int64(5000000-$0*300000),sgv:200-$0*9,direction:nil)}
 precondition(changes(points)==["+0.5","+1.5","+3.0","+6.0"])
 precondition(changes([])==Array(repeating:"—",count:4))
@@ -2103,7 +2139,7 @@ print("PASS")
 #else
 let app=NSApplication.shared
 #if UITEST
-for key in ["tailscalePaused","manualPrivacy","autoPrivate","shortcuts","expandAlerts","gameID"]{UserDefaults.standard.removeObject(forKey:key)}
+for key in ["tailscalePaused","manualPrivacy","autoPrivate","shortcuts","expandAlerts","gameID","gameTrigger"]{UserDefaults.standard.removeObject(forKey:key)}
 #endif
 let delegate=Delegate()
 app.delegate=delegate

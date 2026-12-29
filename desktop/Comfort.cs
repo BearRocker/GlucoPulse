@@ -18,7 +18,10 @@ public partial class Pulse {
     readonly DispatcherTimer watch=new(){Interval=TimeSpan.FromSeconds(2)};
     Window overlay,optionsPanel;
     readonly TextBlock gameText=new(){Foreground=Brushes.White,TextAlignment=TextAlignment.Center,FontWeight=FontWeights.SemiBold};
-    Screen Monitor=>Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==prefs.Display);
+    bool restoreGameMain,restoreGameMini;
+    Screen gameScreen;
+    Screen Monitor=>string.IsNullOrEmpty(prefs.Display)?(game?gameScreen:null):Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==prefs.Display);
+    bool WatchesSelectedGame=>prefs.GameTrigger=="selected" && !string.IsNullOrEmpty(prefs.Game);
     string Warning=>StatusKey() switch {
         "Low glucose" or "High glucose" or "Stale reading"=>StatusKey(),
         "In range" when prefs.Trend && samples.Length>0=>samples[0].direction switch{
@@ -100,7 +103,7 @@ public partial class Pulse {
     void WatchApps(){
         watch.Stop();
         CheckApps();
-        if(prefs.AutoPrivate || !string.IsNullOrEmpty(prefs.Game))watch.Start();
+        if(prefs.AutoPrivate || prefs.GameTrigger=="fullscreen" || WatchesSelectedGame)watch.Start();
     }
     static bool Running(string name){
         Process[] processes;
@@ -111,12 +114,23 @@ public partial class Pulse {
     void CheckApps(){
         if(closed)return;
         bool sharing=prefs.AutoPrivate && new[]{"obs64","obs32","Discord","Zoom","Teams","ms-teams"}.Any(Running);
-        bool running=!string.IsNullOrEmpty(prefs.Game) && Running(prefs.Game);
+        Screen fullscreen=null;
+        if(prefs.GameTrigger=="fullscreen"){
+            var window=FullscreenGame.GetForegroundWindow();
+            if(window!=IntPtr.Zero){
+                var screen=Screen.FromHandle(window);
+                if(FullscreenGame.Matches(window,screen.Bounds))fullscreen=screen;
+            }
+        }
+        bool moved=gameScreen?.DeviceName!=fullscreen?.DeviceName;
+        gameScreen=fullscreen;
+        bool running=fullscreen!=null || WatchesSelectedGame && Running(prefs.Game);
         if(!sharing)ignoreSharing=false;
         if(!running)ignoreGame=false;
         bool hide=prefs.Privacy || sharing && !ignoreSharing;
         bool show=manualGame || running && !ignoreGame;
-        if(hide==privacy && game==show)return;
+        if(hide==privacy && game==show && !moved)return;
+        if(hide)restoreGameMain=restoreGameMini=false;
         if(privacy!=hide){
             privacy=hide;
             if(privacy){
@@ -129,10 +143,20 @@ public partial class Pulse {
         }
         if(game!=show){
             game=show;
-            if(game){quick.Hide();Hide();}
-            else if(quick.GameChart)quick.Hide();
+            if(game){
+                if(fullscreen!=null && !privacy){
+                    restoreGameMain=IsVisible && WindowState!=WindowState.Minimized;
+                    restoreGameMini=quick.IsVisible && quick.keep.IsChecked==true && !quick.GameChart;
+                }
+                quick.Hide();Hide();
+            }else if(quick.GameChart)quick.Hide();
         }
-        RenderGame();
+        if(!game && fullscreen==null && !privacy){
+            if(restoreGameMain && !IsVisible){ShowActivated=false;Show();}
+            if(restoreGameMini && !quick.IsVisible){quick.ShowActivated=false;quick.Show();}
+            restoreGameMain=restoreGameMini=false;
+        }
+        if(moved && game)MovePanels();else RenderGame();
     }
     void RenderGame(){
         if(closed)return;
