@@ -1,3 +1,27 @@
+# GlucoPulse Link 1.10.2 Beta 2
+
+## Русский
+
+Пользователям macOS рекомендуем обновиться с Beta 1.
+
+- При включении игрового режима или приватности GlucoPulse скрывает главное окно и продолжает получать показания и обрабатывать оповещения. Раньше приложение могло завершиться.
+- Повторное подключение к Tailscale сохраняет выбранную игру, ручную и автоматическую приватность, горячие клавиши и расширение виджета при предупреждении.
+
+Если Beta 1 уже сбросила эти настройки, задайте их заново в разделе «Оповещения и диагностика» → «За компьютером». Перед демонстрацией экрана включайте приватность вручную, поскольку автоматическое обнаружение приложений занимает время.
+
+В Windows и Android изменён только номер версии. Для обновлений через приложение включите «Получать обновления из Beta». Windows использует тестовый сертификат. Приложение macOS имеет локальную подпись без нотарификации.
+
+## English
+
+We recommend updating from Beta 1 on macOS.
+
+- GlucoPulse keeps receiving readings and processing alerts when game mode or privacy mode hides the main window. Previously the app could quit.
+- Reconnecting to Tailscale preserves your game selection, manual and automatic privacy settings, keyboard shortcuts and alert expansion.
+
+If Beta 1 already cleared these settings, set them again under Alerts & diagnostics → Desktop. Enable privacy manually before sharing your screen because automatic detection takes time.
+
+Windows and Android only receive a version bump. Enable beta updates in the app to receive this release. Windows uses a test certificate. The Mac app is ad hoc signed and has not been notarized.
+
 # GlucoPulse Link 1.10.2 Beta 1
 
 ## Русский

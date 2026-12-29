@@ -724,7 +724,7 @@ final class Model: ObservableObject {
     }
     func connect(){
         paused=false
-        for key in ["tailscalePaused","manualPrivacy","autoPrivate","shortcuts","expandAlerts","gameID"]{UserDefaults.standard.removeObject(forKey:key)}
+        UserDefaults.standard.set(false,forKey:"tailscalePaused")
         network="Connecting to Tailscale…"
         result=ResultView(name:network,detail:"")
         start()
@@ -1794,6 +1794,9 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         win=NSWindow(contentRect:NSRect(x:0,y:0,width:400,height:550),
                      styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
         win.isReleasedWhenClosed=false
+        // Hiding the last normal window for game or privacy mode must keep monitoring alive.
+        NotificationCenter.default.publisher(for:NSWindow.willCloseNotification,object:win)
+            .sink{_ in DispatchQueue.main.async{NSApp.terminate(nil)}}.store(in:&observers)
         win.contentView=host
         win.title="GlucoPulse Link"
         win.isMovableByWindowBackground=true
@@ -1814,6 +1817,8 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         setupComfort()
         if !model.privacy && !model.game{win.makeKeyAndOrderFront(nil)}
         #if UITEST
+        NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)
+            .sink{_ in fatalError("Application terminated before UI checks finished")}.store(in:&observers)
         model.days=0;model.keep=false
         model.syncWidget=true
         let first=model.widgetRequest()
@@ -1980,12 +1985,22 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
                             precondition(!self.model.privacy && self.gamePanel.isVisible)
                             self.applyApps([])
                             precondition(!self.model.game && !self.gamePanel.isVisible)
+                            self.model.disconnect()
+                            self.model.process=Process() // Keep the test offline.
+                            self.model.connect()
+                            self.model.process=nil
+                            precondition(Model().gameID=="example.test.game" && Model().autoPrivate)
                             self.model.autoPrivate=false
                             self.model.gameID=""
                             self.model.mode=originalMode
-                            print("PASS: game, privacy, auto-detection, expansion, shortcuts")
-                            print("PASS: history, delta, trend, snooze isolation, chart and minimal panels")
-                            exit(0)
+                            self.command(1)
+                            DispatchQueue.main.asyncAfter(deadline:.now()+0.3){
+                                precondition(self.model.privacy && !self.win.isVisible)
+                                self.command(1)
+                                print("PASS: game, privacy, auto-detection, expansion, shortcuts and reconnect")
+                                print("PASS: history, delta, trend, snooze isolation, chart and minimal panels")
+                                exit(0)
+                            }
                         }
                     }
                 }
@@ -2015,7 +2030,6 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         #endif
         NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows();self?.model.log("Wake");self?.model.changedNetwork()}
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
 }
 #if TEST
 let points=(0...12).map{Reading(date:Int64(5000000-$0*300000),sgv:200-$0*9,direction:nil)}

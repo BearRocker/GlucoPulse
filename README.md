@@ -1,8 +1,10 @@
-# GlucoPulse Link 1.10.2 Beta 1
+# GlucoPulse Link 1.10.2 Beta 2
 
-[Скачать бета-версию / Download Beta 1](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.10.2-beta.1)
+[Скачать бета-версию / Download Beta 2](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.10.2-beta.2)
 
-**Тестовая версия.** Ссылки на скачивание в разделе 1.8.0 и основная инструкция ниже относятся к стабильной 1.8.0. Для проверки новых функций установите 1.10.2-beta.1 на телефон и компьютеры.
+**Тестовая версия.** Ссылки на скачивание в разделе 1.8.0 и основная инструкция ниже относятся к стабильной 1.8.0. Для проверки новых функций установите 1.10.2-beta.2 на телефон и компьютеры.
+
+**Исправления для macOS.** При переходе в игровой режим или режим приватности приложение остаётся запущенным. Если Beta 1 сбросила настройки при переподключении к Tailscale, задайте их заново после обновления.
 
 В «Оповещениях и диагностике» откройте «За компьютером». Здесь настраиваются игровой оверлей, приватность, монитор, горячие клавиши, аудиовыходы и речь. В полном графике видны изменения за 5, 15, 30 и 60 минут. [Что изменилось в бете](CHANGELOG.md)
 
@@ -24,7 +26,9 @@
 4. Задайте часы тишины отдельно для будней и выходных. На компьютере доступны повторы по типам, нарастание звука для некритичных событий, журнал и отмена паузы. На Android эти напоминания касаются сбоев источника. Громкостью управляет система, за предупреждения о сахаре на телефоне отвечает xDrip+.
 5. Если доступна более новая версия, подтвердите загрузку. Перед установкой GlucoPulse проверит подпись списка файлов и контрольную сумму. Если проверка не прошла, установка не начнётся.
 
-**Preview build.** Downloads and the main guide below cover stable 1.8.0. Install 1.10.2-beta.1 on the phone and computers to try these features.
+**Preview build.** Downloads and the main guide below cover stable 1.8.0. Install 1.10.2-beta.2 on the phone and computers to try these features.
+
+**macOS fixes.** The app stays running when you enable game or privacy mode. If Beta 1 cleared your settings when reconnecting to Tailscale, set them again after updating.
 
 Open Alerts & diagnostics → Desktop to configure game mode, privacy, display, global shortcuts, audio outputs and speech. The full chart now shows changes over 5, 15, 30 and 60 minutes. [Beta release notes](CHANGELOG.md)
 
