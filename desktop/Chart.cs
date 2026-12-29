@@ -66,9 +66,16 @@ public partial class Pulse {
     string Stamp(double time)=>DateTimeOffset.FromUnixTimeMilliseconds((long)time).LocalDateTime.ToString("dd.MM HH:mm");
     void ClearHover(){marker.Visibility=Visibility.Hidden;quick.hint.Text=timeHint;}
     void DrawChart(){
-        quick.spark.Visibility=prefs.Mode==1?Visibility.Visible:Visibility.Collapsed;
-        if(prefs.Mode==0)return;
-        if(prefs.Mode==2){
+        quick.spark.Visibility=VisibleMode==1?Visibility.Visible:Visibility.Collapsed;
+        if(VisibleMode==0)return;
+        if(VisibleMode==2){
+            quick.changes.Children.Clear();
+            if(!prefs.HideDelta && !interrupted && samples.Length>0){
+                var values=Changes(samples);
+                for(int i=0;i<Minutes.Length;i++)quick.changes.Children.Add(new TextBlock{
+                    Text=Minutes[i]+" "+T("min")+"\n"+values[i],TextAlignment=TextAlignment.Center,FontWeight=FontWeights.SemiBold});
+            }
+            quick.changes.Visibility=quick.changes.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
             quick.days.Visibility=keepHistory?Visibility.Visible:Visibility.Collapsed;
             quick.days.Children.Clear();
             if(keepHistory)foreach(int i in Enumerable.Range(0,periods.Length)){
@@ -89,12 +96,12 @@ public partial class Pulse {
                     "↓ "+s[5]+" · "+T("In range")+" "+s[3]+" · ↑ "+s[6]+"\nCV "+s[7]+" · "+T("Gaps")+" "+s[8]+" · "+T("Covered")+" "+s[4];
             }
         }
-        int next=prefs.Mode==1?3:periodIndex==0?prefs.Hours:periods[periodIndex];
+        int next=VisibleMode==1?3:periodIndex==0?prefs.Hours:periods[periodIndex];
         if(period!=next){period=next;offset=0;span=period*3600000d;}
         DrawPlot();
     }
     void DrawPlot(){
-        bool small=prefs.Mode==1;
+        bool small=VisibleMode==1;
         Canvas chart=small?quick.spark:quick.chart;
         chart.Children.Clear();points.Clear();
         double now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-offset;

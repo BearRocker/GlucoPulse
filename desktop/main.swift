@@ -204,6 +204,7 @@ final class Model: ObservableObject {
     @Published var reminders=UserDefaults.standard.bool(forKey:"phoneReminders"){
         didSet{UserDefaults.standard.set(reminders,forKey:"phoneReminders");warned=[]}
     }
+    var phoneBattery:Int?
     var warned=Set<String>(),warnings=[String]()
     func remind(){
         guard reminders,result.normal,last=="In range",popup==nil,let name=warnings.first(where:{!warned.contains($0)}) else{return}
@@ -257,14 +258,49 @@ final class Model: ObservableObject {
     var lastReply:Date?
     var wasDisconnected=false
     @Published var snooze:(String,Date)?
-    var player:NSSound?
+    @Published var expandAlerts=UserDefaults.standard.object(forKey:"expandAlerts") as? Bool ?? false {
+        didSet{UserDefaults.standard.set(expandAlerts,forKey:"expandAlerts")}
+    }
+    @Published var shortcuts=UserDefaults.standard.object(forKey:"shortcuts") as? Bool ?? false {
+        didSet{UserDefaults.standard.set(shortcuts,forKey:"shortcuts")}
+    }
+    @Published var autoPrivate=UserDefaults.standard.object(forKey:"autoPrivate") as? Bool ?? false {
+        didSet{UserDefaults.standard.set(autoPrivate,forKey:"autoPrivate")}
+    }
+    @Published var gameID=UserDefaults.standard.object(forKey:"gameID") as? String ?? "" {
+        didSet{UserDefaults.standard.set(gameID,forKey:"gameID")}
+    }
+    @Published var displayID=UserDefaults.standard.object(forKey:"displayID") as? String ?? "" {
+        didSet{UserDefaults.standard.set(displayID,forKey:"displayID")}
+    }
+    @Published var gameVolume=UserDefaults.standard.object(forKey:"gameVolume") as? Double ?? 1.0 {
+        didSet{UserDefaults.standard.set(gameVolume,forKey:"gameVolume")}
+    }
+    @Published var spoken=UserDefaults.standard.object(forKey:"spoken") as? [String] ?? [String]() {
+        didSet{UserDefaults.standard.set(spoken,forKey:"spoken")}
+    }
+    @Published var outputs=UserDefaults.standard.object(forKey:"outputs") as? [String] ?? [String]() {
+        didSet{UserDefaults.standard.set(outputs,forKey:"outputs")}
+    }
+    @Published var voice=UserDefaults.standard.object(forKey:"voice") as? String ?? "" {
+        didSet{UserDefaults.standard.set(voice,forKey:"voice")}
+    }
+    @Published var speechRate=UserDefaults.standard.object(forKey:"speechRate") as? Double ?? 1.0 {
+        didSet{UserDefaults.standard.set(speechRate,forKey:"speechRate")}
+    }
+    let audio=AlertAudio()
+    var command:((Int)->Void)?
+    @Published var privacy=false
+    @Published var game=false
+    @Published var chartOpen=false
+    @Published var keyConflict=false
     var prefs:NSPanel?
     var repeatSeconds:Double {Double(max(1,UserDefaults.standard.object(forKey:"repeat18") as? Int ?? 15))*60}
     func log(_ event:String){
         if events.last?.1 != event {events.append((Date(),event))}
         events=Array(events.filter{Date().timeIntervalSince($0.0)<86400}.suffix(150))
     }
-    func play(_ name:String){
+    func play(_ name:String,announce:Bool=false,test:Bool=false){
         let settings=UserDefaults.standard
         let key=soundKey(name)
         let clock=Calendar.current.dateComponents([.hour,.minute],from:Date())
@@ -274,26 +310,14 @@ final class Model: ObservableObject {
             from:settings.object(forKey:weekend ? "weekendFrom":"quietStart") as? Int ?? QuietHours.start,
             to:settings.object(forKey:weekend ? "weekendTo":"quietEnd") as? Int ?? QuietHours.end)
         let custom=settings.string(forKey:key) ?? ""
-        player=custom.isEmpty ? nil:NSSound(contentsOfFile:custom,byReference:false)
-        if player==nil {
-            let tone=["low18":"Sosumi","high18":"Glass","trend18":"Ping","online18":"Pop"][key] ?? "Basso"
-            player=NSSound(named:NSSound.Name(tone))
-        }
-        player?.stop()
-        soundTimer?.invalidate()
         let volume:Float=night && key != "low18" && key != "high18" ? 0.25:1
-        player?.volume=volume
-        if settings.bool(forKey:"ramp19") && key != "low18" && key != "high18",let sound=player{
-            sound.volume=volume*0.25
-            let step=volume*0.75/10
-            soundTimer=Timer.scheduledTimer(withTimeInterval:0.1,repeats:true){ timer in
-                sound.volume=min(volume,sound.volume+step)
-                if sound.volume>=volume || !sound.isPlaying{timer.invalidate()}
-            }
-        }
-        if player?.play() != true { NSSound.beep() }
+        let ramp=settings.bool(forKey:"ramp19") && key != "low18" && key != "high18"
+        let speech=announce && !privacy && spoken.contains(key) ? phrase(name,test:test):""
+        audio.play(key,custom:custom,volume:volume * (game ? Float(gameVolume):1),ramp:ramp,
+                   outputs:outputs,speech:speech,voice:voice,rate:speechRate,language:language)
     }
     func options(){
+        guard !privacy else{return}
         let panel=prefs ?? NSPanel(contentRect:NSRect(x:0,y:0,width:420,height:520),styleMask:[.titled,.closable],backing:.buffered,defer:false)
         panel.title=tr("Alerts & diagnostics")
         panel.isReleasedWhenClosed=false
@@ -350,7 +374,6 @@ final class Model: ObservableObject {
     @Published var pairingStatus=""
     @Published var alerts:[(Date,String)]=[]
     @Published var downloading=false
-    var soundTimer:Timer?
     func requestCode(){
         pairingImage=nil
         guard let input,!localIP.isEmpty else{pairingStatus="Connect to Tailscale";return}
@@ -369,6 +392,7 @@ final class Model: ObservableObject {
             text+="\n"+tr("Sensor end (manual)")+" "+end.formatted()+" · "+end.formatted(.relative(presentation:.numeric))
         }
         warnings=[]
+        phoneBattery=(0...100).contains(battery) ? battery:nil
         if battery>=0 && battery<=20 && v[4]=="false"{warnings.append("Phone battery low")}
         if expiry>0 && expiry-Date().timeIntervalSince1970<=86400{
             warnings.append(expiry<=Date().timeIntervalSince1970 ? "Sensor end date reached":"Sensor ends within 24 h")
@@ -700,7 +724,7 @@ final class Model: ObservableObject {
     }
     func connect(){
         paused=false
-        UserDefaults.standard.set(false,forKey:"tailscalePaused")
+        for key in ["tailscalePaused","manualPrivacy","autoPrivate","shortcuts","expandAlerts","gameID"]{UserDefaults.standard.removeObject(forKey:key)}
         network="Connecting to Tailscale…"
         result=ResultView(name:network,detail:"")
         start()
@@ -745,9 +769,10 @@ final class Model: ObservableObject {
             panel.orderFrontRegardless()
         }
     }
-    func position(_ panel:NSPanel){
-        if let f=(window?.screen ?? NSScreen.main)?.visibleFrame {
-            panel.setFrameOrigin(NSPoint(x:f.maxX-panel.frame.width-18,y:f.maxY-panel.frame.height-18))
+    func position(_ panel:NSPanel,overlay:Bool=false){
+        if let f=(monitor ?? window?.screen ?? NSScreen.main)?.visibleFrame {
+            let y=game && !overlay ? f.minY+18:f.maxY-panel.frame.height-18
+            panel.setFrameOrigin(NSPoint(x:max(f.minX,f.maxX-panel.frame.width-18),y:y))
         }
     }
     func dismiss(){
@@ -759,10 +784,13 @@ final class Model: ObservableObject {
         #if !UITEST
         if sound {
             if !test {alerts=Array((alerts+[(Date(),name)]).suffix(50))}
-            play(name)
+            play(name,announce:true,test:test)
         }
         #endif
-        alertTitle=name;alertBody=info
+        alertTitle=name
+        let name=privacy ? "GlucoPulse":name
+        let info=privacy ? "Check your phone":info
+        alertBody=info
         testVisible=test
         let panel = popup ?? NSPanel(contentRect:NSRect(x:0,y:0,width:375,height:126),
             styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
@@ -773,9 +801,9 @@ final class Model: ObservableObject {
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
         let content=NSHostingView(rootView:VStack(alignment:.leading,spacing:6){
             HStack{
-                Text("GlucoPulse   /   xDrip+").foregroundColor(mint)
+                Text(privacy ? tr("Privacy mode"):"GlucoPulse   /   xDrip+").foregroundColor(mint)
                 Spacer()
-                if !test && !warned.contains(name) && name != "Connection restored" {
+                if !privacy && !test && !warned.contains(name) && name != "Connection restored" {
                     Menu(tr("Snooze")){
                         ForEach([5,10,15,30],id:\.self){ n in
                             Button("\(n) "+self.tr("min")){[weak self] in
@@ -956,11 +984,7 @@ final class Model: ObservableObject {
     func show(_ r:ResultView){
         if r.value=="—"{ageTimer?.invalidate()}
         result=r
-        var event=r.name
-        if r.normal && UserDefaults.standard.bool(forKey:"trendAlerts18") {
-            if samples.first?.direction=="DoubleDown"{event="Rapid fall"}
-            if samples.first?.direction=="DoubleUp"{event="Rapid rise"}
-        }
+        let event=warning ?? r.name
         syncEvent(event)
         if r.value=="—"{log(r.name);samples=[]}
         if r.normal && event==r.name {
@@ -1262,6 +1286,8 @@ struct Options18:View {
     var body:some View {
         ScrollView{
         VStack(alignment:.leading,spacing:10){
+            ComfortOptions(model:model)
+            Divider()
             Connection19(model:model)
             Divider()
             Text(model.tr("Widget")).font(.headline)
@@ -1511,7 +1537,7 @@ struct MiniReading:View {
                         ForEach(0..<3,id:\.self){i in Text(model.tr(["Minimal","Compact","Chart"][i]))}
                     }
                     Button(model.tr("Alerts & diagnostics")){model.options()}
-                } label:{Text(model.mode==0 ? "•••":"GlucoPulse").font(.headline)}.fixedSize()
+                } label:{Text(model.visibleMode==0 ? "•••":"GlucoPulse").font(.headline)}.fixedSize()
                 Spacer()
                 if !model.available.isEmpty {
                     Button("↑ "+model.available,action:model.openRelease).help(model.tr("Update available"))
@@ -1522,26 +1548,34 @@ struct MiniReading:View {
                 Text(reading.value).font(.system(size:40,weight:.semibold,design:.rounded))
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
-                if model.mode>0 {
+                if model.visibleMode>0 {
                     VStack(alignment:.trailing){
-                        if !model.hideDelta{Text(model.delta).bold()}
+                        if !model.hideDelta && reading.name != "Offline · last reading"{Text(model.delta).bold()}
                         Text(model.tr("mmol/L")).font(.caption)
                     }
                 }
             }.foregroundColor(model.readingTint).overlay(DragArea().allowsHitTesting(!model.locked))
-            if model.mode>0 || reading.value=="—" || reading.name=="Offline · last reading" {
+            if model.visibleMode>0 || reading.value=="—" || reading.name=="Offline · last reading" {
             Text(model.tr(reading.name)).bold()
+            }
             if !reading.detail.isEmpty {
                 Text(model.tr(reading.detail)).font(.callout).foregroundColor(.secondary).lineLimit(2)
             }
+            if model.visibleMode==2 && !model.hideDelta && reading.value != "—" && reading.name != "Offline · last reading" {
+                HStack{
+                    ForEach(Array(changes(model.samples).enumerated()),id:\.offset){i,value in
+                        VStack{Text(String([5,15,30,60][i])+" "+model.tr("min")).font(.caption);Text(value).bold()}
+                            .frame(maxWidth:.infinity)
+                    }
+                }.monospacedDigit()
             }
-            if model.mode==1 {History18(model:model,compact:true)}
-            if model.mode==2 {History18(model:model)}
-            if model.mode>0 && !model.phoneInfo.isEmpty {
+            if model.visibleMode==1 {History18(model:model,compact:true)}
+            if model.visibleMode==2 {History18(model:model)}
+            if model.visibleMode>0 && !model.phoneInfo.isEmpty {
                 Text([model.tr(model.route),model.phoneLine].filter{!$0.isEmpty}.joined(separator:" · "))
                     .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
             }
-            if model.mode>0 {
+            if model.visibleMode>0 {
             HStack(spacing:8) {
                 if model.miniAdjusting {
                     VStack(spacing:2) {
@@ -1564,15 +1598,15 @@ struct MiniReading:View {
                  .accessibilityLabel(model.tr(model.miniAdjusting ? "Back":"Opacity"))
             }.frame(height:40)
             }
-        }.padding(16).frame(width:model.mode==0 ? 190:280).fixedSize()
+        }.padding(16).frame(width:model.visibleMode==0 ? 190:280).fixedSize()
             .background(model.bg.opacity(model.paper),in:RoundedRectangle(cornerRadius:15))
-            .overlay(RoundedRectangle(cornerRadius:15).stroke(model.tint(reading.name),lineWidth:model.outline ? 3:0).allowsHitTesting(false))
+            .overlay(RoundedRectangle(cornerRadius:15).stroke(model.tint(model.warning ?? reading.name),lineWidth:model.outline ? 3:0).animation(.easeInOut(duration:0.25),value:model.warning).allowsHitTesting(false))
             .background(GeometryReader { proxy in
                 Color.clear.onAppear{baseHeight=proxy.size.height}
                     .onChange(of:proxy.size.height){baseHeight=$0}
             })
             .scaleEffect(model.zoom)
-            .frame(width:(model.mode==0 ? 190:280)*model.zoom,height:baseHeight*model.zoom)
+            .frame(width:(model.visibleMode==0 ? 190:280)*model.zoom,height:baseHeight*model.zoom)
             .environment(\.colorScheme,model.light ? .light:.dark)
     }
 }
@@ -1591,27 +1625,44 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     var win:NSWindow!
     var item:NSStatusItem!
     var observers=Set<AnyCancellable>()
+    var ignoreGame=false,ignoreSharing=false
+    var manualGame=false,manualPrivate=UserDefaults.standard.bool(forKey:"manualPrivacy")
+    let keys=Shortcuts()
+    var appTimer:Timer?
+    let gamePanel=NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     let mini=MiniPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
 
     func windowDidResignKey(_ notification:Notification) {
         if !model.miniPinned {mini.orderOut(nil)}
     }
     @objc func toggleMini(){
+        if NSApp.currentEvent?.type == .rightMouseUp || model.privacy {
+            if let button=item.button,let menu=applicationDockMenu(NSApp){menu.popUp(positioning:nil,at:.zero,in:button)}
+            return
+        }
         model.miniAdjusting=false
+        if model.game && model.chartOpen && mini.isVisible{command(4);return}
         if mini.ignoresMouseEvents{model.through=false;mini.ignoresMouseEvents=false;return}
         if mini.isVisible {mini.orderOut(nil);return}
-        guard let button=item.button,let bar=button.window,let screen=bar.screen else{reveal();return}
-        let bounds=screen.visibleFrame
+        showMini()
+    }
+    func showMini(){
+        guard let button=item.button,let bar=button.window,let screen=model.monitor ?? bar.screen else{reveal();return}
         let anchor=bar.convertToScreen(button.convert(button.bounds,to:nil))
+        placeMini(screen,anchor:screen==bar.screen ? anchor.midX:screen.visibleFrame.maxX)
+        gamePanel.orderOut(nil)
+        if model.game && model.chartOpen {mini.orderFrontRegardless()} else{mini.makeKeyAndOrderFront(nil)}
+    }
+    func placeMini(_ screen:NSScreen,anchor:CGFloat){
+        let bounds=screen.visibleFrame
         let w=mini.frame.width
-        let left=min(max(bounds.minX+6,anchor.midX-w/2),bounds.maxX-w-6)
+        let left=min(max(bounds.minX+6,anchor-w/2),bounds.maxX-w-6)
         mini.setFrameTopLeftPoint(NSPoint(x:left,y:bounds.maxY-6))
         if let position=UserDefaults.standard.string(forKey:positionKey(screen)){
             var rect=mini.frame
             rect.origin=NSPointFromString(position)
             mini.setFrame(mini.constrainFrameRect(rect,to:screen),display:true)
         }
-        mini.makeKeyAndOrderFront(nil)
     }
     func positionKey(_ screen:NSScreen)->String{
         "mini18."+String(describing:screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] ?? screen.localizedName)
@@ -1642,6 +1693,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         RunLoop.main.add(timer,forMode:.common)
     }
     @objc func reveal(){
+        guard !model.privacy else{return}
         mini.orderOut(nil)
         NSApp.unhide(nil)
         win.deminiaturize(nil)
@@ -1659,11 +1711,16 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         mini.backgroundColor = .clear
         mini.isOpaque=false
         mini.delegate=self
+        mini.publisher(for:\.isVisible).removeDuplicates().receive(on:DispatchQueue.main).sink{[weak self] visible in
+            guard let self,!visible,!self.mini.isVisible else{return}
+            self.model.chartOpen=false
+            self.renderGame()
+        }.store(in:&observers)
         mini.model=model
         let content=NSHostingView(rootView:MiniReading(model:model){[weak self] in self?.reveal()})
         model.$locked.sink{[weak self] locked in self?.mini.isMovable = !locked}.store(in:&observers)
-        model.$through.combineLatest(model.$miniPinned).sink{[weak self] through,pinned in
-            self?.mini.ignoresMouseEvents=through && pinned
+        model.$through.combineLatest(model.$miniPinned,model.$game,model.$chartOpen).sink{[weak self] through,pinned,game,chart in
+            self?.mini.ignoresMouseEvents=(through && pinned) || (game && chart)
         }.store(in:&observers)
         NSApp.publisher(for:\.effectiveAppearance).receive(on:DispatchQueue.main).sink{[weak self] _ in
             self?.model.syncTheme()
@@ -1685,10 +1742,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }.store(in:&observers)
         item.button?.font = .monospacedDigitSystemFont(ofSize:14,weight:.semibold)
         model.$result.combineLatest(model.$language).receive(on:RunLoop.main).sink{[weak self] pair in
-            guard let self else{return}
-            let r=pair.0
-            self.item.button?.title=r.name=="Offline · last reading" ? "—":r.value
-            self.item.button?.toolTip="GlucoPulse · "+self.model.tr(r.name)+"  "+self.model.tr(r.detail)
+            self?.updateItem()
         }.store(in:&observers)
         // @Published emits in willSet. Resizing synchronously renders the previous page.
         model.$editing.removeDuplicates().receive(on:DispatchQueue.main).sink{[weak self] editing in
@@ -1712,6 +1766,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         let menu=NSMenu()
         menu.addItem(withTitle:model.tr("Open widget"),action:#selector(reveal),keyEquivalent:"").target=self
         menu.addItem(withTitle:model.tr("Alerts & diagnostics"),action:#selector(openOptions),keyEquivalent:"").target=self
+        addModes(menu)
         return menu
     }
     @objc func openOptions(){model.options()}
@@ -1756,7 +1811,8 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         for event in [NSApplication.didChangeScreenParametersNotification,NSApplication.didUnhideNotification,NSApplication.didResignActiveNotification]{
             NotificationCenter.default.addObserver(forName:event,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows()}
         }
-        win.makeKeyAndOrderFront(nil)
+        setupComfort()
+        if !model.privacy && !model.game{win.makeKeyAndOrderFront(nil)}
         #if UITEST
         model.days=0;model.keep=false
         model.syncWidget=true
@@ -1890,7 +1946,44 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
                         self.model.mode=0
                         DispatchQueue.main.asyncAfter(deadline:.now()+0.6){
                             precondition(self.mini.frame.width<260)
+                            self.model.expandAlerts=true
+                            self.model.show(ResultView(name:"Stale reading",detail:"Sample"))
+                            precondition(self.model.visibleMode==2 && self.model.mode==0)
+                            self.model.show(ResultView(name:"In range",detail:"Sample",value:"5.1 →",normal:true))
+                            precondition(self.model.visibleMode==0)
+                            self.model.expandAlerts=false
+                            self.command(0)
+                            precondition(self.gamePanel.isVisible && self.gamePanel.ignoresMouseEvents && !self.gamePanel.isKeyWindow)
+                            self.command(4)
+                            precondition(self.mini.isVisible && self.model.visibleMode==2)
+                            self.command(4)
+                            self.model.options()
+                            self.model.alert("High glucose","12.0",test:true)
+                            self.command(1)
+                            precondition(self.model.alertBody=="Check your phone")
+                            precondition(!self.gamePanel.isVisible && !self.mini.isVisible && !self.win.isVisible && self.model.prefs?.isVisible==false)
+                            self.model.alert("Low glucose","3.5",test:true)
+                            precondition(self.item.button?.title=="•" && self.model.alertBody=="Check your phone" && self.model.alertTitle=="Low glucose")
+                            self.command(4)
+                            precondition(!self.mini.isVisible)
+                            self.command(1);self.command(0)
+                            self.model.dismiss()
+                            self.model.shortcuts=true
+                            precondition(self.model.keyConflict ? self.keys.keys.isEmpty:self.keys.keys.count==5)
+                            self.model.shortcuts=false
+                            precondition(self.keys.keys.isEmpty)
+                            self.model.gameID="example.test.game"
+                            self.model.autoPrivate=true
+                            self.applyApps(["example.test.game","us.zoom.xos"])
+                            precondition(self.model.game && self.model.privacy && !self.gamePanel.isVisible)
+                            self.applyApps(["example.test.game"])
+                            precondition(!self.model.privacy && self.gamePanel.isVisible)
+                            self.applyApps([])
+                            precondition(!self.model.game && !self.gamePanel.isVisible)
+                            self.model.autoPrivate=false
+                            self.model.gameID=""
                             self.model.mode=originalMode
+                            print("PASS: game, privacy, auto-detection, expansion, shortcuts")
                             print("PASS: history, delta, trend, snooze isolation, chart and minimal panels")
                             exit(0)
                         }
@@ -1918,14 +2011,21 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
             model.start()
             if !model.ip.isEmpty {model.apply()}
         }
-        NSApp.activate(ignoringOtherApps:true)
+        if !model.privacy && !model.game{NSApp.activate(ignoringOtherApps:true)}
         #endif
         NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main){[weak self] _ in self?.model.restoreWindows();self?.model.log("Wake");self?.model.changedNetwork()}
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
 }
 #if TEST
+let points=(0...12).map{Reading(date:Int64(5000000-$0*300000),sgv:200-$0*9,direction:nil)}
+precondition(changes(points)==["+0.5","+1.5","+3.0","+6.0"])
+precondition(changes([])==Array(repeating:"—",count:4))
+precondition(changes([points[0],points[3]])[1]=="—")
+precondition(changes([points[0],Reading(date:4850000,sgv:218,direction:nil)])[0]=="-1.0")
+precondition(changes([points[0],Reading(date:4850001,sgv:218,direction:nil)])[0]=="—")
 let transportTest=Model()
+if CommandLine.arguments.contains("--test-audio"){transportTest.audio.verifyOutput()}
 transportTest.receiveUpdate("UPDATE 1.10.1-beta.2\tSGkKIQ==")
 precondition(transportTest.releaseNotes=="Hi\n!")
 transportTest.receiveUpdate("LIMIT")
@@ -1951,6 +2051,8 @@ transportTest.receiveUpdate("UPDATE 1.10.0-beta.2")
 precondition(transportTest.available=="1.10.0-beta.2")
 transportTest.metadata("INFO 0 42 20 false 1 WEB false")
 precondition(transportTest.warnings==["Phone battery low","Sensor end date reached"])
+precondition(transportTest.phrase("Phone battery low",test:false).hasSuffix("20%"))
+precondition(!transportTest.phrase("Phone battery low",test:true).contains("20%"))
 transportTest.metadata("INFO 0 45 12 true 0 WEB false")
 precondition(transportTest.warnings.isEmpty)
 let hoverTest=History18(model:transportTest)
@@ -1987,7 +2089,7 @@ print("PASS")
 #else
 let app=NSApplication.shared
 #if UITEST
-UserDefaults.standard.set(false,forKey:"tailscalePaused")
+for key in ["tailscalePaused","manualPrivacy","autoPrivate","shortcuts","expandAlerts","gameID"]{UserDefaults.standard.removeObject(forKey:key)}
 #endif
 let delegate=Delegate()
 app.delegate=delegate

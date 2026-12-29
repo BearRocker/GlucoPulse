@@ -18,8 +18,8 @@ using System.Media;
 using System.Threading.Tasks;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows7.0")]
-[assembly: System.Reflection.AssemblyVersion("1.10.1.1")]
-[assembly: System.Reflection.AssemblyFileVersion("1.10.1.1")]
+[assembly: System.Reflection.AssemblyVersion("1.10.2.1")]
+[assembly: System.Reflection.AssemblyFileVersion("1.10.2.1")]
 [assembly: System.Reflection.AssemblyProduct("GlucoPulse Link")]
 public partial class Pulse : Window {
     Color mint, warn;
@@ -147,6 +147,7 @@ public partial class Pulse : Window {
     }
 
     void ShowWidget(){
+        if(privacy)return;
         Show();WindowState=WindowState.Normal;Activate();
     }
     void OpenSystemItem(Func<string> getPath){
@@ -157,11 +158,18 @@ public partial class Pulse : Window {
         var menu=new Forms.ContextMenuStrip();
         var open=menu.Items.Add("GlucoPulse",null,(s,e)=>ShowWidget());
         var extra=menu.Items.Add("♫",null,(s,e)=>Options18());
+        var hide=new Forms.ToolStripMenuItem();
+        hide.Click+=(_,_)=>Command('P');menu.Items.Add(hide);
+        var play=new Forms.ToolStripMenuItem();
+        play.Click+=(_,_)=>Command('G');menu.Items.Add(play);
         var taskbar=menu.Items.Add("Taskbar settings",null,(s,e)=>OpenSystemItem(()=>"ms-settings:taskbar"));
         var notices=menu.Items.Add("Licenses",null,(s,e)=>OpenSystemItem(()=>ExtractResource("NOTICE.txt")));
         menu.Items.Add(new Forms.ToolStripSeparator());
         var exit=menu.Items.Add("Exit",null,(s,e)=>Close());
         menu.Opening+=(s,e)=>{
+            hide.Text=T("Privacy mode");hide.Checked=privacy;
+            play.Text=T("Game mode");play.Checked=game;
+            open.Enabled=extra.Enabled=!privacy;
             open.Text=ru?"Открыть GlucoPulse":"Open GlucoPulse";
             extra.Text=T("Alerts & diagnostics");
             taskbar.Text=ru?"Параметры панели задач":"Taskbar settings";
@@ -170,7 +178,7 @@ public partial class Pulse : Window {
         };
         tray.ContextMenuStrip=menu;
         tray.MouseClick += (_, e) => {
-            if (e.Button == Forms.MouseButtons.Left) quick.ToggleAtTray();
+            if (e.Button == Forms.MouseButtons.Left) Command('W');
         };
         Closed+=(s,e)=>menu.Dispose();
     }
@@ -254,8 +262,8 @@ public partial class Pulse : Window {
         return "";
     }
     void UpdateTray(){
-        string visible=interrupted?"—":value.Text;
-        string title="GlucoPulse • "+visible+" "+status.Text;
+        string visible=privacy || interrupted?"—":value.Text;
+        string title=privacy?T("Privacy mode"):"GlucoPulse • "+visible+" "+status.Text;
         tray.Text=title.Length>63?title.Substring(0,63):title;
         string number=visible.Split(' ')[0];
         Color fill=number=="—"?Color.FromArgb(69,69,75):normal?accent:Tint(last);
@@ -459,7 +467,7 @@ public partial class Pulse : Window {
         tray=new Forms.NotifyIcon{Text=Title};
         RenderOptions();
         tray.Visible=true;
-        ageTimer.Tick+=(o,e)=>{if(!IsStale())Caption(age,AgeText());};
+        ageTimer.Tick+=(o,e)=>{if(!IsStale()){Caption(age,AgeText());RenderGame();}};
         SetupTray();
         StateChanged+=(o,e)=>{if(WindowState==WindowState.Minimized)Hide();};
         Closed+=(o,e)=>{
@@ -469,7 +477,9 @@ public partial class Pulse : Window {
             NetworkChange.NetworkAddressChanged-=OnNetworkChanged;
             NetworkChange.NetworkAvailabilityChanged-=OnNetworkChanged;
             SystemEvents.PowerModeChanged-=OnPowerChanged;
-            notice?.Close();player.Close();
+            SystemEvents.DisplaySettingsChanged-=ScreensChanged;
+            RegisterKeys();watch.Stop();StopSpeech();StopTones();fade.Stop();
+            notice?.Close();optionsPanel?.Close();overlay?.Close();player.Close();
             quick.AllowClose = true;
             quick.Close();
             tray.Dispose();currentIcon?.Dispose();timer.Stop();ageTimer.Stop();
@@ -478,11 +488,14 @@ public partial class Pulse : Window {
         timer.Tick+=(o,e)=>Poll();
         try{var a=File.ReadAllLines(path);host.Text=a[0];low.Text=a[1];high.Text=a[2];}catch{}
         Open(true);
+        if(prefs.Privacy || prefs.AutoPrivate){Opacity=0;ShowActivated=false;}
         Loaded+=(o,e)=>{
+            SetupComfort();
             updateTimer.Start();CheckUpdates();
             if(!paused)StartLink();
             if(host.Text.Length>0)Apply(true);
             if(paused)Offline();
+            Opacity=settings.Visibility==Visibility.Visible?1:quick.opacityLevel.Value/100;
         };
     }
     void Open(bool show){
@@ -533,12 +546,10 @@ public partial class Pulse : Window {
         Caption(value,v);Caption(status,s);Caption(age,t);value.Foreground=status.Foreground=Paint(ok?mint:Tint(s));
         if(v=="—"){samples=Array.Empty<Reading>();Record(s);if(!keepHistory)summaries=Array.Empty<string>();}
         RenderChart();
-        string kind=ok && prefs.Trend && samples.Length>0 ? samples[0].direction switch{
-            "DoubleUp"=>"Rapid rise","DoubleDown"=>"Rapid fall",_=>s
-        }:s;
+        string kind=Warning??s;
         SyncEvent(kind);
         if(!ok || kind!=s){
-            if(last==kind && notice!=null && noticeBody!=null)noticeBody.Text=T(v=="—"?t:v+" mmol/L • "+t);
+            if(!privacy && last==kind && notice!=null && noticeBody!=null)noticeBody.Text=T(v=="—"?t:v+" mmol/L • "+t);
             if(last!=kind || DateTime.UtcNow-notified>=TimeSpan.FromMinutes(RepeatFor(kind)) || snoozed!=null){
                 if(snoozed==null || DateTime.UtcNow>=until){
                     snoozed=null;
@@ -553,7 +564,6 @@ public partial class Pulse : Window {
         last=kind;
         UpdateTray();
     }
-    public class Reading{public long date{get;set;}public int sgv{get;set;}public string direction{get;set;}}
     async Task WatchStartup(Process child){
         await Task.Delay(20000);
         if(closed || paused || child!=link || local!=null || auth!=null)return;
@@ -643,6 +653,7 @@ public partial class Pulse : Window {
         await Task.Delay(TimeSpan.FromMinutes(2));
         if(pairImage.Source==source)ClearCode();
     }
+    int? phoneBattery;
     void ReadPhoneInfo(string line){
         string[] v=line.Split(' ');
         if(v.Length!=8 || !long.TryParse(v[5],out var expiry))return;
@@ -653,7 +664,8 @@ public partial class Pulse : Window {
             var end=DateTimeOffset.FromUnixTimeSeconds(expiry).LocalDateTime;
             text+="\n"+T("Sensor end (manual)")+" "+end+" · "+Math.Max(0,(int)(end-DateTime.Now).TotalHours)+T("h");
         }
-        if(int.TryParse(v[3],out int battery) && battery is >=0 and <=20 && v[4]=="false")warnings.Add("Phone battery low");
+        phoneBattery=int.TryParse(v[3],out int battery) && battery is >=0 and <=100?battery:null;
+        if(phoneBattery is >=0 and <=20 && v[4]=="false")warnings.Add("Phone battery low");
         long seconds=expiry-DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if(expiry>0 && seconds<=86400)warnings.Add(seconds<=0?"Sensor end date reached":"Sensor ends within 24 h");
         if(v[6]!="UNKNOWN")warned.IntersectWith(warnings);

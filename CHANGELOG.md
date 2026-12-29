@@ -1,3 +1,29 @@
+# GlucoPulse Link 1.10.2 Beta 1
+
+## Русский
+
+В Windows и macOS откройте «Оповещения и диагностика» → «За компьютером».
+
+- Игровой режим показывает значение, направление и возраст замера поверх игры. Оверлей пропускает клики. Можно выбрать игру для автозапуска и настроить громкость.
+- Включите глобальные сочетания. Удерживайте Ctrl + Alt + Shift (на Mac Control + Option + Shift) и нажмите G для игры, P для приватности, W для виджета, R для обновления или C для графика.
+- Выберите один или несколько аудиовыходов, голос, темп и события для озвучивания.
+- Виджет можно расширять при предупреждении и размещать на выбранном мониторе. Полный график показывает изменения за 5, 15, 30 и 60 минут. Прочерк означает, что данных недостаточно.
+- Приватность скрывает окна, значения и отключает речь. Можно включать её при запуске OBS, Discord, Zoom или Teams. Перед демонстрацией включите режим вручную, поскольку автоопределение срабатывает с задержкой.
+
+В Android обновлён номер версии. Оставьте оповещения xDrip+ включёнными. Установщик Windows подписан тестовым сертификатом. Приложение macOS имеет локальную подпись без нотарификации.
+
+## English
+
+On Windows and macOS, open Alerts & diagnostics → Desktop.
+
+- Game mode adds a click-through overlay with the reading, trend and age. Choose a game for automatic activation and set a separate volume.
+- Enable global shortcuts. Hold Ctrl + Alt + Shift (Control + Option + Shift on Mac) and press G for game mode, P for privacy, W for the widget, R to refresh or C for the chart.
+- Choose one or more audio outputs, a voice, speech rate and events to announce.
+- Pick a display and optionally expand the widget on warnings. The full chart shows changes over 5, 15, 30 and 60 minutes. A dash indicates insufficient data.
+- Privacy mode hides windows and readings and silences speech. It can activate when OBS, Discord, Zoom or Teams starts. Enable it manually before sharing your screen because automatic detection takes time.
+
+Android receives a version bump only. Keep xDrip+ alerts enabled. Windows uses a test signing certificate. The Mac app is ad hoc signed and has not been notarized.
+
 # GlucoPulse Link 1.10.1 Beta 1
 
 ## Русский

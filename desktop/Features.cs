@@ -12,6 +12,17 @@ public partial class Pulse {
     class Preferences {
         public double Zoom {get;set;}=1;
         public double Paper {get;set;}=1;
+        public bool Shortcuts {get;set;}
+        public bool Privacy {get;set;}
+        public bool AutoPrivate {get;set;}
+        public bool ExpandAlerts {get;set;}
+        public string Game {get;set;}="";
+        public string Display {get;set;}="";
+        public double GameVolume {get;set;}=1;
+        public string Voice {get;set;}="";
+        public double SpeechRate {get;set;}=1;
+        public HashSet<string> Outputs {get;set;}=new();
+        public HashSet<string> Spoken {get;set;}=new();
         public bool Locked {get;set;}
         public bool Snap {get;set;}=true;
         public bool SystemTheme {get;set;}
@@ -129,6 +140,9 @@ public partial class Pulse {
                saved.Repeat is 5 or 10 or 15 or 30 or 60 && saved.Sounds!=null)prefs=saved;
         }catch{}
         prefs.Intervals??=new();
+        prefs.Spoken??=new();prefs.Outputs??=new();
+        prefs.GameVolume=Math.Clamp(prefs.GameVolume,.1,1);
+        prefs.SpeechRate=Math.Clamp(prefs.SpeechRate,.6,1.5);
         if(prefs.Palette is <0 or >2)prefs.Palette=0;
         if(prefs.QuietStart is <0 or >=1440)prefs.QuietStart=22*60;
         if(prefs.QuietEnd is <0 or >=1440)prefs.QuietEnd=7*60;
@@ -138,10 +152,11 @@ public partial class Pulse {
         Closed+=(_,_)=>SystemEvents.UserPreferenceChanged-=ThemeChanged;
         fade.Tick+=(_,_)=>{
             player.Volume=Math.Min(goal,player.Volume+goal*.075);
+            FadeTones(player.Volume);
             if(player.Volume>=goal)fade.Stop();
         };
         SetupChart();
-        quick.mode.Click+=(_,_)=>{prefs.Mode=(prefs.Mode+1)%3;SaveDisplay();RenderChart();};
+        quick.mode.Click+=(_,_)=>{chartOpen=false;prefs.Mode=(prefs.Mode+1)%3;SaveDisplay();RenderChart();};
         quick.more.Click+=(_,_)=>Options18();
         quick.SizeChanged+=(_,e)=>{
             if(!quick.IsVisible || double.IsNaN(quick.Top))return;
@@ -154,7 +169,7 @@ public partial class Pulse {
         RenderChart();
     }
     void RenderChart(){
-        bool small=prefs.Mode==0;
+        bool small=VisibleMode==0;
         quick.Locked=prefs.Locked;
         quick.Snap=prefs.Snap;
         quick.Width=(small?200:292)*prefs.Zoom;
@@ -165,15 +180,16 @@ public partial class Pulse {
             quick.shell.Background=background;
         }
         quick.keep.Content=small?"⚑":T("Pin");quick.keep.ToolTip=T("Pin");
-        quick.mode.Content=small?"•••":T(prefs.Mode==1?"Compact":"Chart")+"  ›";
+        quick.mode.Content=small?"•••":T(VisibleMode==1?"Compact":"Chart")+"  ›";
         quick.mode.ToolTip=T("View");
         quick.more.ToolTip=T("Alerts & diagnostics");
         quick.panel.Visibility=quick.details.Visibility=small?Visibility.Collapsed:Visibility.Visible;
         quick.statusText.Visibility=small && value.Text!="—" && !interrupted?Visibility.Collapsed:Visibility.Visible;
-        quick.history.Visibility=prefs.Mode==2?Visibility.Visible:Visibility.Collapsed;
-        quick.delta.Text=!prefs.HideDelta && !small && samples.Length>1 && samples[0].date-samples[1].date<=600000?
+        quick.history.Visibility=VisibleMode==2?Visibility.Visible:Visibility.Collapsed;
+        quick.delta.Text=!prefs.HideDelta && !interrupted && !small && samples.Length>1 && samples[0].date-samples[1].date<=600000?
             ((samples[0].sgv-samples[1].sgv)/18d).ToString("+0.0;-0.0;0.0"):"";
-        quick.shell.BorderBrush=prefs.Outline?Paint(StatusColor(interrupted?"Disconnected":StatusKey())):new SolidColorBrush(System.Windows.Media.Color.FromArgb(128,136,136,136));
+        BorderColor();
+        RenderGame();
         quick.shell.BorderThickness=new Thickness(prefs.Outline?2:1);
         quick.phoneLine.Text=deviceInfo.Text==""?"":string.Join(" · ",new[]{route.Text,phoneSummary}.Where(v=>v!=""));
         quick.phoneLine.Visibility=quick.phoneLine.Text==""?Visibility.Collapsed:Visibility.Visible;
@@ -191,7 +207,8 @@ public partial class Pulse {
         "Low glucose" or "High glucose" or "Connection restored"=>title,
         _=>"Other alerts"
     };
-    void Play(string key){
+    void Play(string key,string title=null,bool preview=false){
+        StopSpeech();StopTones();player.Stop();fade.Stop();
         string tone=key switch{
             "Low glucose"=>"Windows Critical Stop.wav","High glucose"=>"Windows Exclamation.wav",
             "Rapid rise / fall (↑↑ ↓↓)"=>"Windows Notify.wav","Connection restored"=>"Windows Ding.wav",
@@ -201,18 +218,22 @@ public partial class Pulse {
         if(prefs.Sounds.TryGetValue(key,out var custom) && Path.IsPathFullyQualified(custom) &&
             !custom.StartsWith(@"\\") && custom.EndsWith(".wav",StringComparison.OrdinalIgnoreCase) && File.Exists(custom))file=custom;
         try{
-            if(!File.Exists(file)){System.Media.SystemSounds.Exclamation.Play();return;}
-            player.Open(new Uri(file));
-            fade.Stop();
             goal=prefs.QuietAt(DateTime.Now) && key!="Low glucose" && key!="High glucose"?.25:1;
+            if(game)goal*=prefs.GameVolume;
             player.Volume=goal;
             if(prefs.Fade && key!="Low glucose" && key!="High glucose"){
                 player.Volume=goal*.25;fade.Start();
             }
+            string speech=!privacy && title!=null && prefs.Spoken.Contains(key)?Phrase(title,preview):"";
+            if(RouteAudio(file,speech))return;
+            if(!File.Exists(file)){System.Media.SystemSounds.Exclamation.Play();return;}
+            player.Open(new Uri(file));
             player.Play();
         }catch{System.Media.SystemSounds.Exclamation.Play();}
     }
     void Options18(){
+        if(privacy)return;
+        if(optionsPanel!=null){optionsPanel.Activate();return;}
         var stack=new StackPanel{Margin=new Thickness(16)};
         var panel=new Window{Title=T("Alerts & diagnostics"),Width=430,Height=570,Topmost=true,
             WindowStartupLocation=WindowStartupLocation.CenterScreen,Content=new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
@@ -220,7 +241,6 @@ public partial class Pulse {
             stack.Children.Add(new TextBlock{Text=T(label),FontWeight=FontWeights.SemiBold,
                 FontSize=15,Margin=new Thickness(0,stack.Children.Count==0?0:16,0,8)});
         }
-        Heading("Widget");
         CheckBox Option(string label,bool initial,Action<bool> apply){
             var check=new CheckBox{Content=T(label),IsChecked=initial,Margin=new Thickness(0,5,0,5)};
             check.Click+=(_,_)=>{apply(check.IsChecked==true);SaveDisplay();};
@@ -235,6 +255,51 @@ public partial class Pulse {
             slider.ValueChanged+=(_,_)=>{apply(slider.Value);label.Text=$"{slider.Value:P0}";RenderChart();};
             row.Children.Add(slider);stack.Children.Add(row);
         }
+        Heading("Desktop");
+        var gameCheck=Option("Game mode",game,b=>Command('G'));
+        var gameName=new TextBlock{Text=prefs.Game};
+        stack.Children.Add(gameName);
+        stack.Children.Add(ActionButton("Choose game…",()=>{
+            var picker=new OpenFileDialog{Filter="*.exe|*.exe"};
+            if(picker.ShowDialog(panel)==true){
+                ignoreGame=false;gameName.Text=prefs.Game=Path.GetFileNameWithoutExtension(picker.FileName);SaveDisplay();WatchApps();
+            }
+        }));
+        stack.Children.Add(ActionButton("Clear",()=>{gameName.Text=prefs.Game="";SaveDisplay();WatchApps();}));
+        SliderRow("Game volume",prefs.GameVolume,.1,1,v=>prefs.GameVolume=v);
+        Option("Expand on warning",prefs.ExpandAlerts,b=>{prefs.ExpandAlerts=b;RenderChart();});
+        void ChooseOne(string title,Dictionary<string,string> list,string current,Action<string> apply){
+            stack.Children.Add(new TextBlock{Text=T(title),Margin=new Thickness(0,6,0,2)});
+            if(!string.IsNullOrEmpty(current) && !list.ContainsKey(current))list[current]=T("Unavailable");
+            var selector=new ComboBox{ItemsSource=list,DisplayMemberPath="Value",SelectedValuePath="Key",SelectedValue=current??""};
+            selector.SelectionChanged+=(_,_)=>{if(selector.SelectedValue is string id){apply(id);SaveDisplay();}};
+            stack.Children.Add(selector);
+        }
+        var screens=new Dictionary<string,string>{{"",T("Automatic")}};
+        foreach(var screen in System.Windows.Forms.Screen.AllScreens)screens[screen.DeviceName]=screen.DeviceName+" · "+screen.Bounds.Width+"×"+screen.Bounds.Height;
+        ChooseOne("Display",screens,prefs.Display,s=>{prefs.Display=s;MovePanels();});
+        var conflict=new TextBlock{TextWrapping=TextWrapping.Wrap};
+        Option("Global shortcuts",prefs.Shortcuts,b=>{prefs.Shortcuts=b;RegisterKeys();conflict.Text=keyConflict?T("Shortcut unavailable"):"";});
+        conflict.Text=keyConflict?T("Shortcut unavailable"):"";
+        stack.Children.Add(conflict);
+        stack.Children.Add(new TextBlock{Text="Ctrl + Alt + Shift\n"+T("G game · P privacy · W widget · R refresh · C chart"),TextWrapping=TextWrapping.Wrap});
+        Option("Privacy with OBS, Discord, Zoom or Teams",prefs.AutoPrivate,b=>{prefs.AutoPrivate=b;ignoreSharing=false;WatchApps();});
+        stack.Children.Add(ActionButton("Privacy mode",()=>Command('P')));
+        stack.Children.Add(new TextBlock{Text=T("Hides windows and speech. Right-click the tray icon to exit."),TextWrapping=TextWrapping.Wrap});
+        Heading("Audio output");
+        stack.Children.Add(new TextBlock{Text=T("No selection uses the system default.")});
+        var devices=Tokens(false);
+        foreach(var id in prefs.Outputs)if(!string.IsNullOrEmpty(id))devices.TryAdd(id,T("Unavailable"));
+        foreach(var (id,name) in devices)Option(name,prefs.Outputs.Contains(id),b=>{
+            StopSpeech();if(b)prefs.Outputs.Add(id);else prefs.Outputs.Remove(id);
+        });
+        Heading("Voice alerts");
+        var voices=Tokens(true);voices[""]=T("Automatic");
+        ChooseOne("Voice",voices,prefs.Voice,id=>prefs.Voice=id);
+        SliderRow("Speech rate",prefs.SpeechRate,.6,1.5,v=>prefs.SpeechRate=v);
+        foreach(string key in new[]{"Low glucose","High glucose","Rapid rise / fall (↑↑ ↓↓)","Connection restored","Other alerts"})
+            Option(key,prefs.Spoken.Contains(key),b=>{StopSpeech();if(b)prefs.Spoken.Add(key);else prefs.Spoken.Remove(key);});
+        Heading("Widget");
         Option("Color border by status",prefs.Outline,b=>{prefs.Outline=b;RenderChart();});
         CheckBox saveHistory=null;
         saveHistory=Option("Save 30 days locally",keepHistory,b=>{if(!SetArchive(b))saveHistory.IsChecked=keepHistory;});
@@ -381,6 +446,7 @@ public partial class Pulse {
         stack.Children.Add(report);
         void Update(){
             if(checkingConnection)checks.Text=ConnectionChecks();
+            gameCheck.IsChecked=game;gameName.Text=prefs.Game;
             storage.Text=T(archiveFailed?"Could not save history":"Readings are saved in your user cache. Turning this off deletes the archive.");
             syncInfo.Text=prefs.SyncPause?T(pauseAvailable?"Snooze sync active":"Allow snooze sync on Android"):"";
             palette.SelectedIndex=prefs.Palette;
@@ -400,6 +466,8 @@ public partial class Pulse {
             var save=new SaveFileDialog{FileName="GlucoPulse.txt",Filter="Text|*.txt"};
             if(save.ShowDialog(panel)==true)try{File.WriteAllText(save.FileName,report.Text);}catch{MessageBox.Show(T("Could not save settings"));}
         }));
+        optionsPanel=panel;
+        panel.Closed+=(_,_)=>{optionsPanel=null;SaveDisplay();};
         panel.ShowDialog();
     }
     void TestMenu(Button button){
@@ -418,7 +486,11 @@ public partial class Pulse {
             alertHistory.Add(DateTime.Now.ToString("g")+" · "+T(title));
             if(alertHistory.Count>50)alertHistory.RemoveAt(0);
         }
-        Play(Category(title));
+        Play(Category(title),title,preview);
+        ShowNotice(title,body,preview);
+    }
+    void ShowNotice(string title,string body,bool preview){
+        if(privacy){title="GlucoPulse";body="Check your phone";}
         notice?.Close();
         var stack=new StackPanel{Margin=new Thickness(16)};
         var window=new Window{Title="GlucoPulse",Content=stack,Width=370,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,
@@ -430,7 +502,7 @@ public partial class Pulse {
         noticeBody=new TextBlock{Text=T(body),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,8)};
         stack.Children.Add(noticeBody);
         var buttons=new WrapPanel{Orientation=Orientation.Horizontal};
-        if(!preview && title!="Connection restored" && !warned.Contains(title)){
+        if(!privacy && !preview && title!="Connection restored" && !warned.Contains(title)){
             buttons.Children.Add(new TextBlock{Text=T("Snooze"),VerticalAlignment=VerticalAlignment.Center});
             foreach(int n in new[]{5,10,15,30})buttons.Children.Add(ActionButton(n+" "+T("min"),()=>{
                 snoozed=title;until=DateTime.UtcNow.AddMinutes(n);remotePause=false;window.Close();
@@ -438,7 +510,9 @@ public partial class Pulse {
             }));
         }
         buttons.Children.Add(ActionButton("OK",window.Close));stack.Children.Add(buttons);
-        window.Loaded+=(_,_)=>{window.Top=SystemParameters.WorkArea.Bottom-window.ActualHeight-16;window.Left=SystemParameters.WorkArea.Right-window.ActualWidth-16;};
+        window.SourceInitialized+=(_,_)=>{if(privacy)SetWindowDisplayAffinity(Handle(window),0x11);};
+        window.Loaded+=(_,_)=>PlaceCorner(window,true);
+        window.DpiChanged+=(_,_)=>Dispatcher.BeginInvoke(new Action(()=>{if(window.IsVisible)PlaceCorner(window,true);}));
         window.Show();
     }
 }
