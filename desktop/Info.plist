@@ -17,9 +17,9 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.10.2</string>
 	<key>GPVersion</key>
-	<string>1.10.2-beta.3</string>
+	<string>1.10.2-beta.4</string>
 	<key>CFBundleVersion</key>
-	<string>20</string>
+	<string>21</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>NSAppTransportSecurity</key>

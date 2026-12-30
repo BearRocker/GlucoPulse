@@ -1,8 +1,8 @@
-# GlucoPulse Link 1.10.2 Beta 3
+# GlucoPulse Link 1.10.2 Beta 4
 
-[Скачать бета-версию / Download Beta 3](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.10.2-beta.3)
+[Скачать бета-версию / Download Beta 4](https://github.com/BearRocker/GlucoPulse/releases/tag/v1.10.2-beta.4)
 
-**Тестовая версия.** Ссылки на скачивание в разделе 1.8.0 и основная инструкция ниже относятся к стабильной 1.8.0. Для проверки новых функций установите 1.10.2-beta.3 на телефон и компьютеры.
+**Тестовая версия.** Ссылки на скачивание в разделе 1.8.0 и основная инструкция ниже относятся к стабильной 1.8.0. Для проверки новых функций установите 1.10.2-beta.4 на телефон и компьютеры.
 
 **Игровой режим.** В разделе «За компьютером» → «Включение» выберите «Вручную», «Выбранная игра» или «Любая полноэкранная игра». Если игра не распознаётся автоматически, укажите её через «Выбранная игра». Приватность имеет приоритет.
 
@@ -26,7 +26,7 @@
 4. Задайте часы тишины отдельно для будней и выходных. На компьютере доступны повторы по типам, нарастание звука для некритичных событий, журнал и отмена паузы. На Android эти напоминания касаются сбоев источника. Громкостью управляет система, за предупреждения о сахаре на телефоне отвечает xDrip+.
 5. Если доступна более новая версия, подтвердите загрузку. Перед установкой GlucoPulse проверит подпись списка файлов и контрольную сумму. Если проверка не прошла, установка не начнётся.
 
-**Preview build.** Downloads and the main guide below cover stable 1.8.0. Install 1.10.2-beta.3 on the phone and computers to try these features.
+**Preview build.** Downloads and the main guide below cover stable 1.8.0. Install 1.10.2-beta.4 on the phone and computers to try these features.
 
 **Game mode.** Under Desktop → Game activation, choose Manual, Selected game or Any full-screen game. If detection misses a game, use Selected game. Privacy mode takes priority.
 

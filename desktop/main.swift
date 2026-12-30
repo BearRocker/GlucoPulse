@@ -808,12 +808,9 @@ final class Model: ObservableObject {
                 Text(privacy ? tr("Privacy mode"):"GlucoPulse   /   xDrip+").foregroundColor(mint)
                 Spacer()
                 if !privacy && !test && !warned.contains(name) && name != "Connection restored" {
-                    Menu(tr("Snooze")){
-                        ForEach([5,10,15,30],id:\.self){ n in
-                            Button("\(n) "+self.tr("min")){[weak self] in
-                                self?.postpone(name,n)
-                            }
-                        }
+                    SnoozeMenu(title:tr("Snooze"),unit:tr("min")){[weak self,weak panel] minutes in
+                        guard let self,let panel,self.popup===panel,self.alertTitle==name,!self.privacy,!self.testVisible else{return}
+                        self.postpone(name,minutes)
                     }.fixedSize()
                 }
                 Button(tr("Dismiss")){[weak self] in self?.dismiss()}.buttonStyle(.bordered)
@@ -1013,6 +1010,29 @@ struct DragArea:NSViewRepresentable {
     }
     func makeNSView(context:Context)->Surface {Surface()}
     func updateNSView(_ view:Surface,context:Context){}
+}
+// The alert panel never becomes key. Its menu must take the first click instead of dragging the panel.
+struct SnoozeMenu:NSViewRepresentable {
+    final class Control:NSPopUpButton {
+        var choose:((Int)->Void)?
+        override func acceptsFirstMouse(for event:NSEvent?)->Bool{true}
+        override var mouseDownCanMoveWindow:Bool{false}
+        @objc func selected(_ item:NSMenuItem){choose?(item.tag)}
+    }
+    let title:String
+    let unit:String
+    let choose:(Int)->Void
+    func makeNSView(context:Context)->Control{
+        let button=Control(frame:.zero,pullsDown:true)
+        button.addItem(withTitle:title)
+        for minutes in [5,10,15,30] {
+            let item=button.menu!.addItem(withTitle:"\(minutes) "+unit,action:#selector(Control.selected(_:)),keyEquivalent:"")
+            item.target=button
+            item.tag=minutes
+        }
+        return button
+    }
+    func updateNSView(_ button:Control,context:Context){button.choose=choose}
 }
 // AppKit accepts the first click even when another app has focus.
 struct PageButton:NSViewRepresentable {
@@ -1871,9 +1891,9 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         model.seconds=originalSeconds
         model.timer?.invalidate();model.target=nil
-        func navigation(_ view:NSView)->PageButton.Control?{
-            if let button=view as? PageButton.Control{return button}
-            for child in view.subviews {if let button=navigation(child){return button}}
+        func control<T:NSControl>(_ type:T.Type,in view:NSView)->T?{
+            if let button=view as? T{return button}
+            for child in view.subviews {if let button=control(type,in:child){return button}}
             return nil
         }
         let previousPause=UserDefaults.standard.bool(forKey:"tailscalePaused")
@@ -1899,7 +1919,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         var count=0
         Timer.scheduledTimer(withTimeInterval:0.12,repeats:true){timer in
             precondition(self.win.contentView!.bounds.size == NSSize(width:400,height:self.model.editing ? 550:300))
-            let button=navigation(self.win.contentView!)!
+            let button=control(PageButton.Control.self,in:self.win.contentView!)!
             let before=self.model.editing
             precondition(button.title==self.model.tr(before ? "Back":"Settings"))
             button.performClick(nil)
@@ -1940,8 +1960,14 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
                     self.model.accept(data)
                     precondition(self.model.samples.count==2 && self.model.delta=="+0.5")
                     precondition(self.model.last=="Rapid rise")
-                    self.model.dismiss()
-                    self.model.snooze=("Rapid rise",Date().addingTimeInterval(300))
+                    let alert=self.model.popup!.contentView!
+                    alert.layoutSubtreeIfNeeded()
+                    let snooze=control(SnoozeMenu.Control.self,in:alert)!
+                    precondition(snooze.acceptsFirstMouse(for:nil) && !snooze.mouseDownCanMoveWindow)
+                    precondition(snooze.itemArray.dropFirst().map(\.tag)==[5,10,15,30])
+                    snooze.menu!.performActionForItem(at:1)
+                    precondition(self.model.popup==nil && self.model.snooze?.0=="Rapid rise")
+                    precondition((299...300).contains(self.model.snooze!.1.timeIntervalSinceNow))
                     self.model.accept(data)
                     precondition(self.model.popup==nil)
                     self.model.show(ResultView(name:"Low glucose",detail:"Sample reading",value:"3.5 →"))

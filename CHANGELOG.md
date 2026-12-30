@@ -1,3 +1,17 @@
+# GlucoPulse Link 1.10.2 Beta 4
+
+## Русский
+
+На macOS исправлена кнопка «Отложить». Меню открывается с первого нажатия, даже когда активно другое приложение. Выберите 5, 10, 15 или 30 минут. Отсрочка действует только для текущего типа оповещения.
+
+В Windows и Android изменён только номер версии. Установщик Windows подписан тестовым сертификатом. Приложение macOS имеет локальную подпись без нотарификации.
+
+## English
+
+Fixed the Snooze button on macOS. The menu opens on the first click even when another app has focus. Choose 5, 10, 15 or 30 minutes. Only the current alert type is snoozed.
+
+Windows and Android receive a version bump only. The Windows installer uses a test certificate. The Mac app is ad hoc signed and has not been notarized.
+
 # GlucoPulse Link 1.10.2 Beta 3
 
 ## Русский
